@@ -12,19 +12,33 @@ import com.koray.tboxtesla.DriveDeckApp
 import com.koray.tboxtesla.data.Settings
 import com.koray.tboxtesla.system.AppEntry
 import com.koray.tboxtesla.system.Apps
+import com.koray.tboxtesla.system.Gps
+import com.koray.tboxtesla.system.Media
+import com.koray.tboxtesla.system.Weather
+import com.koray.tboxtesla.system.WeatherApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** What lies over the map: nothing, the app list with the settings, the car or the phone pairing. */
-enum class Sheet { None, Apps, Car, Pair, Update }
+enum class Sheet { None, Apps, Controls, Update }
+
+/** The menu on the left of the controls panel. */
+enum class ControlsPage { Quick, Car, Display, Navigation, Pair, Software, System }
 
 /** State of the screen, shared by all parts of the interface. */
 class AppModel(app: Application) : AndroidViewModel(app) {
     val box: Box = (app as DriveDeckApp).box
     val settings: Settings = (app as DriveDeckApp).settings
     val apps = Apps(app)
+    val gps = Gps(app)
+    val media = Media(app)
+    var controlsPage by mutableStateOf(ControlsPage.Quick)
+    var weather by mutableStateOf<Weather?>(null)
+        private set
+    var obd by mutableStateOf<org.json.JSONObject?>(null)
+        private set
 
     var sheet by mutableStateOf(Sheet.None)
     var installed by mutableStateOf<List<AppEntry>>(emptyList())
@@ -38,13 +52,32 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var locationAllowed by mutableStateOf(allowed(android.Manifest.permission.ACCESS_FINE_LOCATION))
         private set
 
-    /** The Maps API key from the manifest, empty when the build had none. */
-    val mapsKey: String = app.packageManager
-        .getApplicationInfo(app.packageName, android.content.pm.PackageManager.GET_META_DATA)
-        .metaData?.getString("com.google.android.geo.API_KEY").orEmpty()
 
     init {
         refreshApps()
+        if (locationAllowed) gps.start()
+        media.start()
+        viewModelScope.launch {
+            gps.fix.collect { fix -> moving = (fix?.speed ?: 0f) > 5f }
+        }
+        viewModelScope.launch {
+            // weather every 15 minutes, as soon as there is a position
+            while (true) {
+                val fix = gps.fix.value
+                if (fix != null) {
+                    weather = runCatching { WeatherApi.now(fix.lat, fix.lng) }.getOrNull() ?: weather
+                    delay(15 * 60_000L)
+                } else {
+                    delay(5_000L)
+                }
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                obd = runCatching { box.obdState() }.getOrNull()?.takeIf { it.optBoolean("connected") }
+                delay(1000)
+            }
+        }
         viewModelScope.launch {
             // first look 30 s after the start, then every 6 hours
             delay(30_000)
@@ -82,6 +115,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun permissionsChanged() {
         locationAllowed = allowed(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        if (locationAllowed) gps.start()
+        media.start()
+    }
+
+    fun openControls(page: ControlsPage = ControlsPage.Quick) {
+        controlsPage = page
+        sheet = Sheet.Controls
     }
 
     fun refreshApps() {

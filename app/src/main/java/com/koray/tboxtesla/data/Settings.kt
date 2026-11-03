@@ -48,6 +48,8 @@ class Settings(context: Context) {
     val split = bool("split", true)
     /** maps or waze */
     val navApp = string("navApp", "maps")
+    /** dark or satellite */
+    val mapStyle = string("mapStyle", "dark")
     val carType = string("carType", "concept011")
     val paint = string("paint", "silver")
     val introSeen = bool("introSeen", false)
