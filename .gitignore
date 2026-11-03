@@ -14,3 +14,6 @@ local.properties
 tools/model-pipeline/node_modules/
 *.blend
 *.blend1
+
+# local reference copies
+local/
