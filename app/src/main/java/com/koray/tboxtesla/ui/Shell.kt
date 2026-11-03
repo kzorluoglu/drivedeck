@@ -62,6 +62,9 @@ fun Shell(model: AppModel) {
     val home = remember { FocusRequester() }
 
     BackHandler(enabled = model.sheet != Sheet.None) { model.sheet = Sheet.None }
+    BackHandler(enabled = model.sheet == Sheet.None && (model.assistant.mood != com.koray.tboxtesla.assistant.Mood.Idle || model.assistant.answer.isNotEmpty())) {
+        model.assistant.close()
+    }
 
     CompositionLocalProvider(LocalLang provides lang) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Palette.bg)) {
@@ -77,6 +80,7 @@ fun Shell(model: AppModel) {
                         NavigateBox(model, Modifier.align(Alignment.TopStart).padding(14.dp))
                         StatusBar(model, Modifier.align(Alignment.TopEnd).padding(14.dp))
                         MediaCard(model, Modifier.align(Alignment.BottomStart).padding(14.dp))
+                        AssistantBanner(model.assistant, Modifier.align(Alignment.TopCenter).padding(top = 72.dp))
                         if (model.sheet == Sheet.Controls) ControlsPanel(model)
                         if (model.sheet == Sheet.Update) UpdateSheet(model)
                         model.toast?.let { Toast(it, Modifier.align(Alignment.BottomCenter).padding(16.dp)) }
@@ -251,6 +255,7 @@ private fun BottomBar(model: AppModel, home: FocusRequester, modifier: Modifier)
                 }
             }
             BarIcon(Icons.dots) { model.sheet = if (model.sheet == Sheet.Apps) Sheet.None else Sheet.Apps }
+            BarIcon(Icons.mic, tint = moodColor(model.assistant.mood)) { model.assistant.key() }
         }
         Spacer(Modifier.weight(1f))
         BarIcon(Icons.left, small = true) { model.changeVolume(-1) }
@@ -260,9 +265,9 @@ private fun BottomBar(model: AppModel, home: FocusRequester, modifier: Modifier)
 }
 
 @Composable
-fun BarIcon(icon: ImageVector, modifier: Modifier = Modifier, small: Boolean = false, onClick: () -> Unit) {
+fun BarIcon(icon: ImageVector, modifier: Modifier = Modifier, small: Boolean = false, tint: Color = Palette.text, onClick: () -> Unit) {
     Box(modifier.fillMaxHeight().pressable(onClick = onClick).padding(horizontal = if (small) 8.dp else 12.dp), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = Palette.text, modifier = Modifier.size(if (small) 22.dp else 30.dp))
+        Icon(icon, null, tint = tint, modifier = Modifier.size(if (small) 22.dp else 30.dp))
     }
 }
 
@@ -275,4 +280,36 @@ private fun Toast(text: String, modifier: Modifier) {
 @Composable
 fun Dot(on: Boolean) {
     Box(Modifier.size(8.dp).clip(CircleShape).background(if (on) Palette.ok else Palette.muted))
+}
+
+fun moodColor(mood: com.koray.tboxtesla.assistant.Mood): Color = when (mood) {
+    com.koray.tboxtesla.assistant.Mood.Listen -> Color(0xFF3FB950)
+    com.koray.tboxtesla.assistant.Mood.Think -> Palette.accent
+    com.koray.tboxtesla.assistant.Mood.Speak -> Color(0xFF8E6BFF)
+    com.koray.tboxtesla.assistant.Mood.Error -> Palette.danger
+    else -> Palette.text
+}
+
+/** What the driver said and what the assistant answers, over the map. */
+@Composable
+private fun AssistantBanner(assistant: com.koray.tboxtesla.assistant.Assistant, modifier: Modifier) {
+    val lang = LocalLang.current
+    val mood = assistant.mood
+    if (mood == com.koray.tboxtesla.assistant.Mood.Idle && assistant.answer.isEmpty()) return
+    val status = when (mood) {
+        com.koray.tboxtesla.assistant.Mood.Listen -> lang.t("Ich höre zu ...")
+        com.koray.tboxtesla.assistant.Mood.Think -> lang.t("Einen Moment ...")
+        else -> null
+    }
+    Row(modifier.width(560.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xF0141518)).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(14.dp).clip(CircleShape).background(moodColor(mood)))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            if (assistant.heard.isNotEmpty()) {
+                Text("„${assistant.heard}“", color = Palette.muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Text(status ?: assistant.answer, color = Palette.text, fontSize = 16.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }

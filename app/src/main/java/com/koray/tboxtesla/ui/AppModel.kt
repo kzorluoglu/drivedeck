@@ -34,6 +34,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val apps = Apps(app)
     val gps = Gps(app)
     val media = Media(app)
+    val assistant = com.koray.tboxtesla.assistant.Assistant(this, viewModelScope)
     var controlsPage by mutableStateOf(ControlsPage.Quick)
     var weather by mutableStateOf<Weather?>(null)
         private set
@@ -99,6 +100,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             box.events.collect { event ->
                 when (event) {
                     is BoxEvent.Paired -> show(lang().t("Gekoppelt"))
+                    is BoxEvent.TalkKey -> assistant.key()
+                    is BoxEvent.Inbox -> inbox(event)
                     is BoxEvent.VoiceError -> show(event.message)
                     is BoxEvent.UpdateProgress -> updatePercent = event.percent
                     is BoxEvent.UpdateFailed -> show(event.message)
@@ -117,6 +120,25 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         locationAllowed = allowed(android.Manifest.permission.ACCESS_FINE_LOCATION)
         if (locationAllowed) gps.start()
         media.start()
+    }
+
+    /** Something from the phone page: a destination starts the navigation, anything else becomes a note. */
+    private fun inbox(event: BoxEvent.Inbox) {
+        if (event.type == "destination") {
+            com.koray.tboxtesla.assistant.Actions(getApplication(), settings, apps).navigate(event.text)
+            show(lang().t("Navigation nach {0}", event.text))
+        } else {
+            val id = System.currentTimeMillis()
+            assistant.notes.add(org.json.JSONObject().put("id", id).put("text", event.text).put("updated", id))
+            show(lang().t("Notiz gespeichert"))
+        }
+    }
+
+    /** DriveDeck to the front. */
+    fun home() {
+        val app = getApplication<Application>()
+        app.startActivity(android.content.Intent(app, com.koray.tboxtesla.MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
 
     fun openControls(page: ControlsPage = ControlsPage.Quick) {

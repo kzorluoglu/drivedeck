@@ -35,14 +35,14 @@ import io.github.sceneview.rememberModelLoader
 data class CarModel(val file: String, val length: Float, val yaw: Float, val paintMaterial: String?)
 
 val CAR_MODELS = mapOf(
-    "concept011" to CarModel("web/models/concept-011.glb", 4.9f, 0f, "body"),
-    "concept" to CarModel("web/models/concept-car.glb", 4.95f, -90f, "paint"),
-    "small" to CarModel("web/models/hatchback-sports.glb", 4.0f, 0f, null),
-    "sedan" to CarModel("web/models/sedan.glb", 4.9f, 0f, null),
-    "sport" to CarModel("web/models/sedan-sports.glb", 4.7f, 0f, null),
-    "suv" to CarModel("web/models/suv.glb", 4.6f, 0f, null),
-    "suvLarge" to CarModel("web/models/suv-luxury.glb", 5.0f, 0f, null),
-    "van" to CarModel("web/models/van.glb", 5.1f, 0f, null),
+    "concept011" to CarModel("car/concept-011.glb", 4.9f, 0f, "body"),
+    "concept" to CarModel("car/concept-car.glb", 4.95f, -90f, "paint"),
+    "small" to CarModel("car/hatchback-sports.glb", 4.0f, 0f, null),
+    "sedan" to CarModel("car/sedan.glb", 4.9f, 0f, null),
+    "sport" to CarModel("car/sedan-sports.glb", 4.7f, 0f, null),
+    "suv" to CarModel("car/suv.glb", 4.6f, 0f, null),
+    "suvLarge" to CarModel("car/suv-luxury.glb", 5.0f, 0f, null),
+    "van" to CarModel("car/van.glb", 5.1f, 0f, null),
 )
 
 val PAINT_RGB = mapOf(
@@ -81,7 +81,7 @@ private fun Car3d(type: String, paint: String, speedKmh: Float, modifier: Modifi
     }
     // studio light on the car, but no studio walls around it: the background stays dark
     val environment = remember(environmentLoader) {
-        val hdr = environmentLoader.createHDREnvironment("web/env/studio.hdr")
+        val hdr = environmentLoader.createHDREnvironment("car/studio.hdr")
         Environment(
             indirectLight = hdr?.indirectLight,
             skybox = Skybox.Builder().color(0.035f, 0.035f, 0.04f, 1f).build(engine),
