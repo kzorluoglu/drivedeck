@@ -105,6 +105,11 @@
 <button id="micTest" type="button" style="width:100%;margin-top:12px">Mikrofon testen</button>
 <div id="micResults"></div>
 
+<h2 style="font-size:17px;margin:26px 0 0">Kabelloses Debugging</h2>
+<p class="hint">Schaltet Entwickleroptionen und kabelloses Debugging der Box wieder ein, z. B. nach einem Firmware-Update. Geht nur, wenn DriveDeck die Erlaubnis einmal per adb bekommen hat.</p>
+<button id="debugOn" type="button" style="width:100%;margin-top:8px">Debugging einschalten</button>
+<div id="debugMsg" class="hint"></div>
+
 <h2 style="font-size:17px;margin:26px 0 0">Anmeldungen für den Browser</h2>
 <p class="hint">z. B. Google (google.com). Das Passwort bekommt die KI nie zu sehen, es wird nur in die Seite eingetragen. Google blockiert Anmeldungen in eingebetteten Browsern gelegentlich.</p>
 <div id="logins"></div>
@@ -142,6 +147,11 @@
   }
   const base = `/p/${token}`;
   const TABLE = {
+    "Kabelloses Debugging": ["Kablosuz hata ayıklama", "Wireless debugging"],
+    "Schaltet Entwickleroptionen und kabelloses Debugging der Box wieder ein, z. B. nach einem Firmware-Update. Geht nur, wenn DriveDeck die Erlaubnis einmal per adb bekommen hat.": ["Kutunun geliştirici seçeneklerini ve kablosuz hata ayıklamasını tekrar açar, örneğin bir yazılım güncellemesinden sonra. Sadece DriveDeck'e izin bir kere adb ile verildiyse çalışır.", "Switches the developer options and wireless debugging of the box back on, e.g. after a firmware update. Only works once DriveDeck got the permission over adb."],
+    "Debugging einschalten": ["Hata ayıklamayı aç", "Switch debugging on"],
+    "Eingeschaltet. Am Computer: tools/box.sh connect": ["Açıldı. Bilgisayarda: tools/box.sh connect", "Switched on. On the computer: tools/box.sh connect"],
+    "Keine Erlaubnis, einmal per adb erteilen.": ["İzin yok, bir kere adb ile ver.", "No permission, grant it once over adb."],
     "DriveDeck koppeln": ["DriveDeck eşleştir", "Pair DriveDeck"],
     "Die Daten gehen nur direkt an dein Auto (selbes WLAN / Hotspot), sind auf dem Weg verschlüsselt und werden im Auto verschlüsselt gespeichert. Das Handy bleibt gekoppelt, bis du im Auto die Daten löschst.": ["Veriler sadece doğrudan arabana gider (aynı Wi-Fi / hotspot), yolda şifrelidir ve arabada şifreli saklanır. Arabada verileri silene kadar telefon eşleşmiş kalır.", "The data goes straight to your car only (same Wi-Fi / hotspot), is encrypted on the way and stored encrypted in the car. The phone stays paired until you delete the data in the car."],
     "Assistent": ["Asistan", "Assistant"],
@@ -460,6 +470,15 @@
     } catch (e) {
       $('msg').className = 'err';
       $('msg').textContent = T('Auto nicht erreichbar. Selbes WLAN? Sonst im Auto neu koppeln.');
+    }
+  };
+
+  $('debugOn').onclick = async () => {
+    try {
+      const answer = await post('debug', {});
+      $('debugMsg').textContent = answer.ok ? T('Eingeschaltet. Am Computer: tools/box.sh connect') : T('Keine Erlaubnis, einmal per adb erteilen.');
+    } catch (e) {
+      $('debugMsg').textContent = T('Auto nicht erreichbar. Selbes WLAN? Sonst im Auto neu koppeln.');
     }
   };
 

@@ -25,14 +25,21 @@ public class WirelessDebug extends BroadcastReceiver {
         }
     }
 
-    static void enable(Context context) {
+    /**
+     * Switches the developer options and wireless debugging on. A firmware update of Carlinkit switches the
+     * developer options off, and without them Android ignores wireless debugging. True when it worked.
+     */
+    static boolean enable(Context context) {
         if (context.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != PackageManager.PERMISSION_GRANTED) {
-            return;
+            return false;
         }
         try {
+            Settings.Global.putInt(context.getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 1);
             Settings.Global.putInt(context.getContentResolver(), "adb_wifi_enabled", 1);
+            return true;
         } catch (Exception e) {
             Log.w("WirelessDebug", "could not switch on wireless debugging: " + e.getMessage());
+            return false;
         }
     }
 }

@@ -233,7 +233,7 @@ class PairingServer {
             respondCors(out, "drivedeck");
             return;
         }
-        // /p/<token>[/state|/save|/send|/reset-usage|/mic-test|/unpair]
+        // /p/<token>[/state|/save|/send|/reset-usage|/mic-test|/debug|/unpair]
         String[] parts = plain.split("/");
         byte[] key = parts.length < 3 || !parts[1].equals("p") ? null : keyIfValid(parts[2]);
         if (key == null) {
@@ -257,6 +257,10 @@ class PairingServer {
             // answered with the old key, everything after this needs a new QR code
             respond(out, 200, "application/json", encrypt(key, "{\"ok\":true}").toString());
             listener.onUnpair();
+        } else if (method.equals("POST") && action.equals("debug")) {
+            // wireless debugging back on without the car, e.g. after a firmware update switched it off
+            boolean ok = WirelessDebug.enable(context);
+            respond(out, 200, "application/json", encrypt(key, new JSONObject().put("ok", ok).toString()).toString());
         } else if (method.equals("POST") && action.equals("reset-usage")) {
             usage.reset();
             respond(out, 200, "application/json", encrypt(key, "{\"ok\":true}").toString());
