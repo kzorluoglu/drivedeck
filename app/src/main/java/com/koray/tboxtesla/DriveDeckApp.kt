@@ -15,5 +15,6 @@ class DriveDeckApp : Application() {
         settings = Settings(this)
         box = Box(this)
         box.start()
+        WirelessDebugJob.schedule(this)
     }
 }

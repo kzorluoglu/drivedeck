@@ -6,6 +6,11 @@ package com.koray.tboxtesla.ui
  */
 internal val TRANSLATIONS: Map<String, Pair<String, String>> = mapOf(
     "Navigieren" to ("Navigasyon" to "Navigate"),
+    "Keine Wiedergabe" to ("Çalan parça yok" to "Nothing playing"),
+    "Benachrichtigungszugriff öffnen" to ("Bildirim erişimini aç" to "Open notification access"),
+    "Benachrichtigungseinstellungen nicht verfügbar" to ("Bildirim ayarları açılamadı" to "Notification settings unavailable"),
+    "Musik" to ("Müzik" to "Music"),
+    "Quellen" to ("Kaynaklar" to "Sources"),
     "Ankunft" to ("Varış" to "Arrival"),
     "Dauer" to ("Süre" to "Duration"),
     "Strecke" to ("Mesafe" to "Distance"),

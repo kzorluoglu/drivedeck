@@ -81,3 +81,9 @@ Then replug the box and run `~/Android/dhu-usb.sh` (log: `~/Android/dhu.log`). S
 ## Update after pulling HANDOFF.md (2026-10-25)
 
 `docs/HANDOFF.md` (written on the Mac) supersedes parts of this file: the box is managed through **wireless debugging** (`tools/box.sh`), not USB; the earlier `adbDeviceMode` failure was probably a loose USB plug; the box supports TF cards up to 256 GB; the hole is the protocol button (`reverse.ini` on the SD card selects CarPlay/Android Auto). This laptop (Ubuntu) is not paired yet: `tools/box.sh pair IP:PORT CODE`.
+
+## TF card retest with a 125 GB card (2026-11-26)
+
+- Card formatted FAT32 (MBR), file `adbDeviceMode` without extension and without newline, tested with `0` and with `1`.
+- Both times the box booted Android normally (phone page answered) and still enumerated only as `05ac:12a8 iPhone` with three interfaces: audio control, audio streaming, HID. No vendor interface, `adb devices` empty.
+- Conclusion: `adbDeviceMode` does nothing on this firmware (X9-SC138-4). The TF card route is closed.

@@ -1,0 +1,11 @@
+<resources>
+    <string name="drivedeck_dashboard">DriveDeck</string>
+    <string name="drivedeck_vehicle">Araç</string>
+    <string name="drivedeck_home">Ana ekran</string>
+    <string name="drivedeck_apps">Uygulamalar</string>
+    <string name="drivedeck_open_apps">Uygulamaları aç</string>
+    <string name="drivedeck_close">Kapat</string>
+    <string name="drivedeck_no_apps">Kurulu uygulama yok</string>
+    <string name="drivedeck_app_incompatible">Bu uygulama panelde açılamadı</string>
+    <string name="drivedeck_panel_unavailable">Uygulama paneli şu anda kullanılamıyor</string>
+</resources>

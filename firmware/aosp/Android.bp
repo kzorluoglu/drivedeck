@@ -1,0 +1,5 @@
+override_android_app {
+    name: "DriveDeckSystemUI",
+    base: "SystemUI",
+    overrides: ["SystemUI", "Launcher3QuickStep"],
+}

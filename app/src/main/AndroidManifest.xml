@@ -60,7 +60,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-        <!-- lets DriveDeck see what Spotify and the others play, allowed once over adb -->
+        <!-- lets DriveDeck control media sessions with user-granted notification access -->
         <service
             android:name=".system.MediaListener"
             android:exported="true"
@@ -74,7 +74,13 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <service
+            android:name=".WirelessDebugJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
     </application>
 </manifest>

@@ -1,0 +1,5 @@
+runtime_resource_overlay {
+    name: "DriveDeckAndroidSystemUIOverlay",
+    sdk_version: "33",
+    product_specific: true,
+}

@@ -76,15 +76,15 @@ private fun Car3d(type: String, paint: String, speedKmh: Float, modifier: Modifi
     val materialLoader = rememberMaterialLoader(engine)
     val environmentLoader = rememberEnvironmentLoader(engine)
     val camera = rememberCameraNode(engine) {
-        position = Position(0f, 5.2f, -11.5f)
-        lookAt(Position(0f, 0f, 5.5f))
+        position = Position(0f, 9f, -8f)
+        lookAt(Position(0f, 0f, -2.6f))
     }
     // studio light on the car, but no studio walls around it: the background stays dark
     val environment = remember(environmentLoader) {
         val hdr = environmentLoader.createHDREnvironment("car/studio.hdr")
         Environment(
             indirectLight = hdr?.indirectLight,
-            skybox = Skybox.Builder().color(0.035f, 0.035f, 0.04f, 1f).build(engine),
+            skybox = Skybox.Builder().color(0f, 0f, 0f, 1f).build(engine),
         )
     }
     val car = remember(model) {
@@ -93,8 +93,8 @@ private fun Car3d(type: String, paint: String, speedKmh: Float, modifier: Modifi
         }
     }
     val road = remember {
-        val asphalt = materialLoader.createColorInstance(android.graphics.Color.rgb(24, 25, 29), 0f, 0.95f, 0.1f)
-        val paintLine = materialLoader.createColorInstance(android.graphics.Color.rgb(120, 122, 130), 0f, 0.8f, 0.2f)
+        val asphalt = materialLoader.createColorInstance(android.graphics.Color.rgb(9, 9, 11), 0f, 0.95f, 0.1f)
+        val paintLine = materialLoader.createColorInstance(android.graphics.Color.rgb(70, 72, 78), 0f, 0.8f, 0.2f)
         val nodes = mutableListOf<Node>()
         nodes += CubeNode(engine, size = Float3(LANE * 3, 0.02f, 220f), center = Float3(0f, -0.01f, 90f), materialInstance = asphalt)
         for (side in listOf(-1f, 1f)) {

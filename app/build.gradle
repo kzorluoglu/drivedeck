@@ -13,8 +13,8 @@ android {
         applicationId 'com.koray.tboxtesla'
         minSdk 28
         targetSdk 33
-        versionCode 22
-        versionName '3.1'
+        versionCode 23
+        versionName '4.0-beta'
     }
 
     // One fixed key for every build (local and CI), so a new APK installs over the old one and keeps

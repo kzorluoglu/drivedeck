@@ -1,0 +1,50 @@
+--- a/packages/SystemUI/AndroidManifest.xml
++++ b/packages/SystemUI/AndroidManifest.xml
+@@ -399,6 +399,21 @@
+             </intent-filter>
+         </receiver>
+ 
++        <activity
++            android:name=".drivedeck.DriveDeckDashboardActivity"
++            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"
++            android:exported="true"
++            android:label="@string/drivedeck_dashboard"
++            android:launchMode="singleTask"
++            android:screenOrientation="landscape"
++            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN" />
++                <category android:name="android.intent.category.HOME" />
++                <category android:name="android.intent.category.DEFAULT" />
++            </intent-filter>
++        </activity>
++
+         <activity android:name=".screenshot.LongScreenshotActivity"
+                   android:theme="@style/LongScreenshotActivity"
+                   android:process=":screenshot"
+--- a/packages/SystemUI/src/com/android/systemui/SystemUIApplication.java
++++ b/packages/SystemUI/src/com/android/systemui/SystemUIApplication.java
+@@ -48,9 +48,11 @@
+ import com.android.systemui.dump.DumpManager;
+ import com.android.systemui.statusbar.policy.ConfigurationController;
+ import com.android.systemui.util.NotificationChannels;
++import com.android.wm.shell.TaskViewFactory;
+ 
+ import java.util.Comparator;
+ import java.util.Map;
++import java.util.Optional;
+ import java.util.TreeMap;
+ 
+ import javax.inject.Provider;
+@@ -90,6 +92,11 @@
+ 
+     protected GlobalRootComponent getRootComponent() {
+         return mInitializer.getRootComponent();
++    }
++
++    /** Supplies the existing WindowManager Shell organizer to the DriveDeck system dashboard. */
++    public Optional<TaskViewFactory> getDriveDeckTaskViewFactory() {
++        return mInitializer.getWMComponent().getTaskViewFactory();
+     }
+ 
+     @Override

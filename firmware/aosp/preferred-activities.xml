@@ -1,0 +1,9 @@
+<preferred-activities>
+    <item name="com.android.systemui/.drivedeck.DriveDeckDashboardActivity">
+        <filter>
+            <action name="android.intent.action.MAIN" />
+            <cat name="android.intent.category.HOME" />
+            <cat name="android.intent.category.DEFAULT" />
+        </filter>
+    </item>
+</preferred-activities>

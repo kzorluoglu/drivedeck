@@ -260,6 +260,7 @@ class PairingServer {
         } else if (method.equals("POST") && action.equals("debug")) {
             // wireless debugging back on without the car, e.g. after a firmware update switched it off
             boolean ok = WirelessDebug.enable(context);
+            WirelessDebugJob.schedule(context);
             respond(out, 200, "application/json", encrypt(key, new JSONObject().put("ok", ok).toString()).toString());
         } else if (method.equals("POST") && action.equals("reset-usage")) {
             usage.reset();

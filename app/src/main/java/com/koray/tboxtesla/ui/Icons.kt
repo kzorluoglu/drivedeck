@@ -51,5 +51,8 @@ object Icons {
     val navigation = line("navigation", "M3 11l18-8-8 18-2-8z")
     val globe = line("globe", circle(12f, 12f, 9f), "M3 12h18", "M12 3a14 14 0 0 1 0 18", "M12 3a14 14 0 0 0 0 18")
     val map = line("map", "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z", "M9 3v15", "M15 6v15")
+    val up = line("up", "M6 15l6-6 6 6")
+    val down = line("down", "M6 9l6 6 6-6")
+    val expand = line("expand", "M6 14l6-6 6 6", "M6 19h12")
     val pin = line("pin", "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z", circle(12f, 10f, 2.5f))
 }

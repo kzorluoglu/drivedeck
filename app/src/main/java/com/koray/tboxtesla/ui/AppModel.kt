@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** What lies over the map: nothing, the app list with the settings, the car or the phone pairing. */
-enum class Sheet { None, Apps, Controls, Update }
+enum class Sheet { None, Apps, Controls, Update, Music }
 
 /** The menu on the left of the controls panel. */
 enum class ControlsPage { Quick, Car, Display, Navigation, Pair, Software, System }
@@ -57,7 +57,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     init {
         refreshApps()
         if (locationAllowed) gps.start()
-        media.start()
         viewModelScope.launch {
             gps.fix.collect { fix -> moving = (fix?.speed ?: 0f) > 5f }
         }
@@ -119,7 +118,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun permissionsChanged() {
         locationAllowed = allowed(android.Manifest.permission.ACCESS_FINE_LOCATION)
         if (locationAllowed) gps.start()
-        media.start()
+    }
+
+    override fun onCleared() {
+        media.stop()
+        super.onCleared()
     }
 
     /** Something from the phone page: a destination starts the navigation, anything else becomes a note. */

@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         box.resumed = true
         model.refreshApps()
+        model.media.refresh()
     }
 
     override fun onPause() {
