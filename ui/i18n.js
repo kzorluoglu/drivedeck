@@ -25,6 +25,8 @@
     ['Fahrzeugtyp', 'Araç tipi', 'Car type'],
     ['Steuerung', 'Kontroller', 'Controls'],
     ['Farbe', 'Renk', 'Colour'],
+    ['Testfahrt', 'Test sürüşü', 'Test drive'],
+    ['Testfahrt an: Ziel suchen und Navigation starten', 'Test sürüşü açık: hedef ara ve navigasyonu başlat', 'Test drive on: search a destination and start navigation'],
     ['Licht', 'Farlar', 'Lights'],
     ['Scheibenwischer', 'Silecek', 'Wipers'],
     ['Blinker links', 'Sol sinyal', 'Left signal'],

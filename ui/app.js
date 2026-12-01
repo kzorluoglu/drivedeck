@@ -40,6 +40,7 @@
     wipers: (v) => (v ? 'An' : 'Aus'),
     turnLeft: (v) => (v ? 'An' : 'Aus'),
     turnRight: (v) => (v ? 'An' : 'Aus'),
+    simulate: (v) => (v ? 'An' : 'Aus'),
   };
 
   const $ = (id) => document.getElementById(id);
@@ -173,7 +174,7 @@
       }
       $('altitude').textContent = c.altitude != null ? `${Math.round(c.altitude)} m` : '--';
       $('accuracy').textContent = `±${Math.round(c.accuracy)} m`;
-      $('gps-state').textContent = 'GPS';
+      $('gps-state').textContent = window.core.simulation && window.core.simulation.active() ? window.i18n.t('Testfahrt') : 'GPS';
       window.dispatchEvent(new CustomEvent('gps', { detail: c }));
     };
     navigator.geolocation.watchPosition(onFix, (err) => {
@@ -480,6 +481,14 @@
         state[other] = false;
       }
       state.turn = state.turnLeft ? 'left' : state.turnRight ? 'right' : null;
+    }
+    if (key === 'simulate') {
+      if (state.simulate) {
+        window.core.simulation.start();
+        closeSheet();
+      } else {
+        window.core.simulation.stop();
+      }
     }
     if (effects[key]) {
       effects[key](state[key]);

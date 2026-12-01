@@ -616,6 +616,8 @@
     places,
     nearby,
     position: () => position,
+    /** the active route for the drive simulation: points [lat, lng], metres and seconds */
+    route: () => (route ? { coords: route.coords, distance: route.distance, duration: route.duration } : null),
     destination: () => (route ? { ...route.destination, seconds: status().seconds } : null),
     lookup,
     async start(destination) {
