@@ -14,7 +14,7 @@
   const state = {
     speed: 0,
     gpsSpeed: 0,
-    carType: readStored(TYPE_STORAGE_KEY, 'concept011'),
+    carType: 'concept011',
     doorsOpen: false,
     paint: readStored(PAINT_STORAGE_KEY, 'silver'),
     orbit: false,
@@ -252,7 +252,17 @@
   }
 
   // Tap on the car toggles the doors, like on the real thing.
-  $('car3d').addEventListener('click', () => {
+  // a tap opens the doors, a drag only turns the car (car3d.js)
+  let carPress = null;
+  $('car3d').addEventListener('pointerdown', (e) => {
+    carPress = { x: e.clientX, y: e.clientY };
+  });
+  $('car3d').addEventListener('click', (e) => {
+    const dragged = carPress && Math.hypot(e.clientX - carPress.x, e.clientY - carPress.y) > 8;
+    carPress = null;
+    if (dragged) {
+      return;
+    }
     if (state.doorsOpen || canOpenDoors()) {
       state.doorsOpen = !state.doorsOpen;
       renderSheet();
@@ -342,7 +352,23 @@
     if (langName) {
       langName.textContent = { de: 'Deutsch', tr: 'Türkçe', en: 'English' }[window.i18n.lang];
     }
+    sheet.querySelectorAll('[data-set-lang]').forEach((b) => b.classList.toggle('on', b.dataset.setLang === window.i18n.lang));
+    showControlsPage(controlsPage);
     window.i18n.apply(sheet);
+  }
+
+  // Controls: one page at a time, the last one is opened again
+  let controlsPage = 'controls';
+
+  function showControlsPage(name) {
+    if (!sheet.querySelector('.controls')) {
+      return;
+    }
+    controlsPage = name;
+    sheet.querySelectorAll('[data-page]').forEach((b) => b.classList.toggle('on', b.dataset.page === name));
+    sheet.querySelectorAll('[data-page-content]').forEach((p) => {
+      p.hidden = p.dataset.pageContent !== name;
+    });
   }
 
   function showSheet(name) {
@@ -358,6 +384,7 @@
       return;
     }
     openSheet = name;
+    sheet.classList.toggle('controls-sheet', name === 'car');
     sheet.innerHTML = '';
     sheet.appendChild($(`sheet-${name}`).content.cloneNode(true));
     sheet.hidden = false;
@@ -365,6 +392,19 @@
   }
 
   sheet.addEventListener('click', (e) => {
+    const page = e.target.closest('[data-page]');
+    if (page) {
+      showControlsPage(page.dataset.page);
+      return;
+    }
+    const langButton = e.target.closest('[data-set-lang]');
+    if (langButton) {
+      if (langButton.dataset.setLang !== window.i18n.lang) {
+        window.i18n.setLang(langButton.dataset.setLang);
+        location.reload();
+      }
+      return;
+    }
     const tile = e.target.closest('[data-toggle], [data-action], [data-type], [data-paint]');
     if (!tile) {
       return;

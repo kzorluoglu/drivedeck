@@ -2289,3 +2289,220 @@ body.dragging-app * {
   user-select: none;
   -webkit-user-select: none;
 }
+
+/* Controls (car button): Tesla layout, menu left, page right, over the whole map */
+
+.sheet.controls-sheet {
+  inset: 1.6vh 1.2vw 1.6vh 1.2vw;
+  width: auto;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: minmax(200px, 26%) 1fr;
+  height: 100%;
+}
+
+.controls-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4vh;
+  padding: 2.4vh 1vw;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  overflow-y: auto;
+}
+
+.controls-menu button {
+  display: flex;
+  align-items: center;
+  gap: 1vw;
+  min-height: 6.4vh;
+  padding: 0 1vw;
+  border-radius: 1.4vh;
+  color: var(--muted);
+  font-size: 2.5vh;
+  text-align: left;
+}
+
+.controls-menu button svg {
+  width: 3vh;
+  height: 3vh;
+  flex: none;
+}
+
+.controls-menu button.on {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.controls-page {
+  padding: 2.6vh 2vw;
+  overflow-y: auto;
+}
+
+.controls-page[hidden] {
+  display: none;
+}
+
+.controls-page h2 {
+  margin-top: 0;
+}
+
+/* big square tiles for quick controls, like the first Tesla page */
+.ctl-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 1.4vh 1vw;
+}
+
+.ctl-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6vh;
+  min-height: 15vh;
+  border-radius: 1.8vh;
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.ctl-tile svg {
+  width: 4vh;
+  height: 4vh;
+}
+
+.ctl-tile b {
+  font-size: 2.3vh;
+  font-weight: 500;
+}
+
+.ctl-tile small {
+  color: var(--muted);
+  font-size: 1.9vh;
+}
+
+.ctl-tile.on {
+  background: var(--accent);
+}
+
+.ctl-tile.on small {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* rows: label left, switch, segments or chevron right */
+.ctl-row {
+  display: flex;
+  align-items: center;
+  gap: 1vw;
+  width: 100%;
+  min-height: 8vh;
+  padding: 1vh 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 2.5vh;
+  text-align: left;
+}
+
+.ctl-row b {
+  font-weight: 500;
+}
+
+.ctl-row small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 2.1vh;
+}
+
+.ctl-row .switch {
+  position: relative;
+  width: 6.4vh;
+  height: 3.6vh;
+  flex: none;
+  margin-left: 1vw;
+  border-radius: 99px;
+  background: #3a3c43;
+  transition: background 0.15s;
+}
+
+.ctl-row small + .switch {
+  margin-left: 1vw;
+}
+
+.ctl-row b + .switch {
+  margin-left: auto;
+}
+
+.ctl-row .switch::after {
+  content: '';
+  position: absolute;
+  top: 0.4vh;
+  left: 0.4vh;
+  width: 2.8vh;
+  height: 2.8vh;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.ctl-row.on .switch {
+  background: var(--accent);
+}
+
+.ctl-row.on .switch::after {
+  transform: translateX(2.8vh);
+}
+
+.ctl-row .chevron {
+  margin-left: auto;
+}
+
+.ctl-row small + .chevron {
+  margin-left: 1vw;
+}
+
+.ctl-row .chevron::after {
+  content: '›';
+  color: var(--muted);
+  font-size: 3.6vh;
+  font-style: normal;
+}
+
+.seg {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 0.4vh;
+  border-radius: 1.2vh;
+  background: var(--panel-2);
+}
+
+.seg button {
+  min-width: 9vw;
+  min-height: 5vh;
+  border-radius: 0.9vh;
+  color: var(--muted);
+  font-size: 2.2vh;
+}
+
+.seg button.on {
+  background: #3a3c43;
+  color: var(--text);
+}
+
+.ctl-note {
+  color: var(--muted);
+  font-size: 2.1vh;
+}
+
+/* apps with their own title bar ("titleBar": false) get no shell header */
+.app-window header[hidden] {
+  display: none;
+}
+
+/* the speed and the header lie over the 3D car, touches go through to the car */
+#car-panel .speed, #car-panel .car-top {
+  pointer-events: none;
+}

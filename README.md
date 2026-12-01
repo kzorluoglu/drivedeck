@@ -95,4 +95,4 @@ Details: [docs/apps.md](docs/apps.md) and [docs/kit.md](docs/kit.md).
 
 ## License
 
-MIT. The 3D car models are by Kenney (CC0), see `ui/models/LICENSE-kenney.txt`.
+MIT. The 3D car is "Free Concept Car 011" from Sketchfab (CC0).

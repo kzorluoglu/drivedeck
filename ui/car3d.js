@@ -12,19 +12,10 @@
   const DOOR_OPEN_RAD = 1.22;
   const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
-  // The concept car was modeled in Blender for this app: it faces +x and its axles run along z.
-  // The Car Kit models by Kenney (CC0, www.kenney.nl) face +z with their axles along x.
-  const KENNEY = { yaw: Math.PI / 2, spinAxis: 'x', spinSign: 1 };
+  // One car, like in a Tesla the screen shows the car you drive.
   const CAR_TYPES = {
     // "Free Concept Car 011" from Sketchfab (CC0), doors repaired and given scissor hinges in Blender
     concept011: { label: 'Concept 011', file: 'concept-011.glb', length: 4.9, yaw: Math.PI / 2, spinAxis: 'x', spinSign: 1, paint: true, paintMaterial: 'body' },
-    concept: { label: 'Concept', file: 'concept-car.glb', length: 4.95, yaw: 0, spinAxis: 'z', spinSign: -1, paint: true },
-    small: { label: 'Kleinwagen', file: 'hatchback-sports.glb', length: 4.0, ...KENNEY },
-    sedan: { label: 'Limousine', file: 'sedan.glb', length: 4.9, ...KENNEY },
-    sport: { label: 'Sportlimousine', file: 'sedan-sports.glb', length: 4.7, ...KENNEY },
-    suv: { label: 'SUV', file: 'suv.glb', length: 4.6, ...KENNEY },
-    suvLarge: { label: 'SUV groß', file: 'suv-luxury.glb', length: 5.0, ...KENNEY },
-    van: { label: 'Van', file: 'van.glb', length: 5.1, ...KENNEY },
   };
   window.CAR_TYPES = CAR_TYPES;
 
@@ -245,7 +236,7 @@
     }
 
     /**
-     * Swaps the displayed car. The Kenney models face +z, the scene drives along +x.
+     * Loads the displayed car, the scene drives along +x.
      */
     function setType(key) {
       const type = CAR_TYPES[key] || CAR_TYPES.sedan;
@@ -335,10 +326,69 @@
 
     const spin = new THREE.Quaternion();
     let roadOffset = 0;
-    let orbitAngle = 0.6;
     let driveBlend = 0;
     // the scene is static unless something moves, so frames are only drawn when this is set
     let dirty = true;
+
+    // Touch and mouse: drag turns the car (left/right) and the view (up/down), pinch or the wheel
+    // zooms, a double tap goes back to the start view. Only while parked, driving has its own camera.
+    const HOME_VIEW = { yaw: 0.6, pitch: 0.25, dist: 10.85 };
+    const view = { ...HOME_VIEW };
+    const pointers = new Map();
+    let pinch = null;
+    let lastTap = 0;
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const pinchDistance = () => {
+      const [a, b] = [...pointers.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    };
+    canvas.style.touchAction = 'none';
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        pinch = { start: pinchDistance(), dist: view.dist };
+      }
+      const now = performance.now();
+      if (pointers.size === 1 && now - lastTap < 300) {
+        Object.assign(view, HOME_VIEW);
+        dirty = true;
+      }
+      lastTap = now;
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      const last = pointers.get(e.pointerId);
+      if (!last) {
+        return;
+      }
+      const dx = e.clientX - last.x;
+      const dy = e.clientY - last.y;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        view.yaw += dx * 0.008;
+        view.pitch = clamp(view.pitch + dy * 0.005, 0.02, 1.35);
+      } else if (pinch) {
+        view.dist = clamp((pinch.dist * pinch.start) / pinchDistance(), 6, 20);
+      }
+      dirty = true;
+    });
+    const release = (e) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) {
+        pinch = null;
+      }
+    };
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        view.dist = clamp(view.dist * (1 + e.deltaY * 0.001), 6, 20);
+        dirty = true;
+      },
+      { passive: false },
+    );
 
     function resize() {
       const w = canvas.clientWidth;
@@ -395,10 +445,15 @@
         }
 
         driveBlend += ((moving ? 1 : 0) - driveBlend) * Math.min(1, dt * 1.5);
-        if (state.orbit) {
-          orbitAngle += dt * 0.25 * (1 - driveBlend);
+        if (state.orbit && !pointers.size) {
+          view.yaw += dt * 0.25 * (1 - driveBlend);
         }
-        parkedPos.set(Math.cos(orbitAngle) * 10.5, 4.2, Math.sin(orbitAngle) * 10.5);
+        const flat = Math.cos(view.pitch) * view.dist;
+        parkedPos.set(
+          parkedTarget.x + Math.cos(view.yaw) * flat,
+          parkedTarget.y + Math.sin(view.pitch) * view.dist,
+          parkedTarget.z + Math.sin(view.yaw) * flat,
+        );
         camera.position.lerpVectors(parkedPos, drivePos, driveBlend);
         camTarget.lerpVectors(parkedTarget, driveTarget, driveBlend);
         camera.lookAt(camTarget);
