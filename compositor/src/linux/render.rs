@@ -104,8 +104,31 @@ where
     out
 }
 
+/// Clients draw at most this often, whatever the screen says (QEMU reports 100 Hz). Every frame a
+/// client draws for nothing costs CPU, in the car the screen runs at 60 Hz anyway.
+const MIN_FRAME_INTERVAL: Duration = Duration::from_micros(16_400);
+
 /// Frame callbacks for everything on screen, hidden apps get none and pause.
-pub fn frame_done(state: &DriveDeck) {
+pub fn frame_done(state: &mut DriveDeck) {
+    if state.frame_done_pending {
+        return;
+    }
+    if let Some(last) = state.last_frame_done {
+        let elapsed = last.elapsed();
+        if elapsed < MIN_FRAME_INTERVAL {
+            state.frame_done_pending = true;
+            let _ = state.loop_handle.insert_source(
+                smithay::reexports::calloop::timer::Timer::from_duration(MIN_FRAME_INTERVAL - elapsed),
+                |_, _, state| {
+                    state.frame_done_pending = false;
+                    frame_done(state);
+                    smithay::reexports::calloop::timer::TimeoutAction::Drop
+                },
+            );
+            return;
+        }
+    }
+    state.last_frame_done = Some(std::time::Instant::now());
     let Some(output) = state.output.clone() else { return };
     let time = state.start_time.elapsed();
     for window in state.space.elements() {

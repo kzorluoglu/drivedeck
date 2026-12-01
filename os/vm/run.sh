@@ -60,7 +60,7 @@ EOF
 start() {
   [[ -f "$DIR/disk.qcow2" ]] || { echo "Run '$0 create' first" >&2; exit 1; }
   nohup qemu-system-aarch64 \
-    -machine virt -accel hvf -cpu host -smp 4 -m 4096 \
+    -machine virt -accel hvf -cpu host -smp 8 -m 6144 \
     -drive if=pflash,format=raw,readonly=on,file=/opt/homebrew/share/qemu/edk2-aarch64-code.fd \
     -drive if=pflash,format=raw,file="$DIR/vars.fd" \
     -drive if=virtio,format=qcow2,file="$DIR/disk.qcow2" \

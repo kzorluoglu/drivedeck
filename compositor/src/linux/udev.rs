@@ -1,11 +1,17 @@
 //! The real backend for the car: one GPU, one screen, DRM/KMS for output, libinput for touch, knob
 //! and keyboard, libseat for access to the devices without root.
+//!
+//! Two ways to draw: OpenGL ES into GBM buffers on a real GPU, pixman into dumb buffers without one
+//! (VM, boards without driver). Pixman copies only what changed and reads client buffers in place,
+//! OpenGL on llvmpipe would push every frame through a whole software GPU.
 
 use smithay::{
     backend::{
         allocator::{
+            dmabuf::Dmabuf,
+            dumb::{DumbAllocator, DumbBuffer},
             gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
-            Fourcc,
+            Allocator, Fourcc, Modifier,
         },
         drm::{
             compositor::FrameFlags,
@@ -15,7 +21,7 @@ use smithay::{
         },
         egl::{EGLContext, EGLDevice, EGLDisplay},
         libinput::{LibinputInputBackend, LibinputSessionInterface},
-        renderer::{gles::GlesRenderer, ImportDma},
+        renderer::{gles::GlesRenderer, pixman::PixmanRenderer, ImportDma},
         session::{libseat::LibSeatSession, Event as SessionEvent, Session},
         udev::{all_gpus, primary_gpu},
     },
@@ -33,14 +39,54 @@ use smithay::{
 use super::render;
 use super::state::{Backend, DriveDeck};
 
-type Allocator = GbmAllocator<DrmDeviceFd>;
-type Exporter = GbmFramebufferExporter<DrmDeviceFd>;
+type GbmAlloc = GbmAllocator<DrmDeviceFd>;
+type GbmExport = GbmFramebufferExporter<DrmDeviceFd>;
+
+/// `DumbAllocator` with `Clone`, which `DrmOutput` needs. Dumb buffers are always linear, what pixman wants.
+#[derive(Clone, Debug)]
+pub struct Dumb(DrmDeviceFd);
+
+impl Allocator for Dumb {
+    type Buffer = DumbBuffer;
+    type Error = std::io::Error;
+
+    fn create_buffer(&mut self, width: u32, height: u32, fourcc: Fourcc, modifiers: &[Modifier]) -> Result<DumbBuffer, Self::Error> {
+        DumbAllocator::new(self.0.clone()).create_buffer(width, height, fourcc, modifiers)
+    }
+}
+
+pub enum Gpu {
+    Gles {
+        renderer: GlesRenderer,
+        manager: DrmOutputManager<GbmAlloc, GbmExport, (), DrmDeviceFd>,
+        output: DrmOutput<GbmAlloc, GbmExport, (), DrmDeviceFd>,
+    },
+    Pixman {
+        renderer: PixmanRenderer,
+        manager: DrmOutputManager<Dumb, DrmDeviceFd, (), DrmDeviceFd>,
+        output: DrmOutput<Dumb, DrmDeviceFd, (), DrmDeviceFd>,
+    },
+}
+
+/// Runs the same code for both GPU paths (the types differ, the calls are the same).
+macro_rules! with_gpu {
+    ($gpu:expr, |$renderer:ident, $manager:ident, $output:ident| $body:expr) => {
+        match $gpu {
+            Gpu::Gles { renderer: $renderer, manager: $manager, output: $output } => $body,
+            Gpu::Pixman { renderer: $renderer, manager: $manager, output: $output } => $body,
+        }
+    };
+}
+
+impl Gpu {
+    pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
+        with_gpu!(self, |renderer, _manager, _output| renderer.import_dmabuf(dmabuf, None).is_ok())
+    }
+}
 
 pub struct UdevData {
     pub session: LibSeatSession,
-    pub renderer: GlesRenderer,
-    manager: DrmOutputManager<Allocator, Exporter, (), DrmDeviceFd>,
-    output: DrmOutput<Allocator, Exporter, (), DrmDeviceFd>,
+    pub gpu: Gpu,
     active: bool,
     render_scheduled: bool,
     frame_pending: bool,
@@ -60,41 +106,20 @@ pub fn init(event_loop: &mut EventLoop<'static, DriveDeck>, state: &mut DriveDec
     let fd = session.clone().open(&path, OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK)?;
     let fd = DrmDeviceFd::new(DeviceFd::from(fd));
     let (drm, drm_notifier) = DrmDevice::new(fd.clone(), true)?;
-    let gbm = GbmDevice::new(fd)?;
-
-    let egl = unsafe { EGLDisplay::new(gbm.clone())? };
-    let render_node = EGLDevice::device_for_display(&egl)
-        .ok()
-        .and_then(|device| device.try_get_render_node().ok().flatten());
-    let context = EGLContext::new(&egl)?;
-    let render_formats = context.dmabuf_render_formats().clone();
-    let mut renderer = unsafe { GlesRenderer::new(context)? };
-
-    let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
-    let exporter = GbmFramebufferExporter::new(gbm.clone(), render_node);
-    let mut manager = DrmOutputManager::new(
-        drm,
-        allocator,
-        exporter,
-        Some(gbm),
-        [Fourcc::Argb8888, Fourcc::Xrgb8888, Fourcc::Abgr8888, Fourcc::Xbgr8888],
-        render_formats,
-    );
 
     // The first connected screen and a CRTC that can drive it.
     let (connector, crtc) = {
-        let device = manager.device();
-        let resources = device.resource_handles()?;
+        let resources = drm.resource_handles()?;
         resources
             .connectors()
             .iter()
-            .filter_map(|c| device.get_connector(*c, true).ok())
+            .filter_map(|c| drm.get_connector(*c, true).ok())
             .filter(|info| info.state() == connector::State::Connected)
             .find_map(|info| {
                 let crtc = info
                     .encoders()
                     .iter()
-                    .filter_map(|e| device.get_encoder(*e).ok())
+                    .filter_map(|e| drm.get_encoder(*e).ok())
                     .flat_map(|encoder| resources.filter_crtcs(encoder.possible_crtcs()))
                     .next()?;
                 Some((info, crtc))
@@ -126,20 +151,47 @@ pub fn init(event_loop: &mut EventLoop<'static, DriveDeck>, state: &mut DriveDec
     output.set_preferred(wl_mode);
     state.space.map_output(&output, (0, 0));
 
-    let drm_output = manager
-        .initialize_output::<_, render::OutputElement<GlesRenderer>>(
-            crtc,
-            mode,
-            &[connector.handle()],
-            &output,
-            None,
-            &mut renderer,
-            &DrmOutputRenderElements::default(),
-        )
-        .map_err(|e| format!("cannot set up the screen: {e:?}"))?;
+    let gbm = GbmDevice::new(fd.clone())?;
+    let egl = unsafe { EGLDisplay::new(gbm.clone())? };
+    let egl_device = EGLDevice::device_for_display(&egl).ok();
+    let software = egl_device.as_ref().map(|d| d.is_software()).unwrap_or(true);
+    let render_node = egl_device.and_then(|device| device.try_get_render_node().ok().flatten());
+    // DRIVEDECK_RENDERER=gles or =pixman overrides the choice
+    let use_pixman = match std::env::var("DRIVEDECK_RENDERER").as_deref() {
+        Ok("pixman") => true,
+        Ok("gles") => false,
+        _ => software,
+    };
+    tracing::info!(renderer = if use_pixman { "pixman" } else { "gles" }, software, "renderer");
+    let color_formats = [Fourcc::Xrgb8888, Fourcc::Argb8888, Fourcc::Xbgr8888, Fourcc::Abgr8888];
+
+    let gpu = if use_pixman {
+        drop(egl);
+        let mut renderer = PixmanRenderer::new()?;
+        let formats = renderer.dmabuf_formats();
+        let mut manager = DrmOutputManager::new(drm, Dumb(fd.clone()), fd.clone(), None::<GbmDevice<DrmDeviceFd>>, color_formats, formats);
+        let output = manager
+            .initialize_output::<_, render::OutputElement<PixmanRenderer>>(crtc, mode, &[connector.handle()], &output, None, &mut renderer, &DrmOutputRenderElements::default())
+            .map_err(|e| format!("cannot set up the screen: {e:?}"))?;
+        Gpu::Pixman { renderer, manager, output }
+    } else {
+        let context = EGLContext::new(&egl)?;
+        let formats = context.dmabuf_render_formats().clone();
+        let mut renderer = unsafe { GlesRenderer::new(context)? };
+        let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
+        let exporter = GbmFramebufferExporter::new(gbm.clone(), render_node);
+        let mut manager = DrmOutputManager::new(drm, allocator, exporter, Some(gbm), color_formats, formats);
+        let output = manager
+            .initialize_output::<_, render::OutputElement<GlesRenderer>>(crtc, mode, &[connector.handle()], &output, None, &mut renderer, &DrmOutputRenderElements::default())
+            .map_err(|e| format!("cannot set up the screen: {e:?}"))?;
+        Gpu::Gles { renderer, manager, output }
+    };
 
     let mut dmabuf_state = DmabufState::new();
-    let formats = renderer.dmabuf_formats();
+    let formats = match &gpu {
+        Gpu::Gles { renderer, .. } => renderer.dmabuf_formats(),
+        Gpu::Pixman { renderer, .. } => renderer.dmabuf_formats(),
+    };
     let global = match render_node.and_then(|node| DmabufFeedbackBuilder::new(node.dev_id(), formats.clone()).build().ok()) {
         Some(feedback) => dmabuf_state.create_global_with_default_feedback::<DriveDeck>(&state.display_handle, &feedback),
         None => dmabuf_state.create_global::<DriveDeck>(&state.display_handle, formats),
@@ -161,7 +213,7 @@ pub fn init(event_loop: &mut EventLoop<'static, DriveDeck>, state: &mut DriveDec
         SessionEvent::PauseSession => {
             libinput.suspend();
             if let Backend::Udev(data) = &mut state.backend {
-                data.manager.pause();
+                with_gpu!(&mut data.gpu, |_renderer, manager, _output| manager.pause());
                 data.active = false;
             }
         }
@@ -170,8 +222,9 @@ pub fn init(event_loop: &mut EventLoop<'static, DriveDeck>, state: &mut DriveDec
                 tracing::warn!("libinput did not resume");
             }
             if let Backend::Udev(data) = &mut state.backend {
-                if let Err(e) = data.manager.activate(false) {
-                    tracing::warn!("drm did not resume: {e:?}");
+                let resumed = with_gpu!(&mut data.gpu, |_renderer, manager, _output| manager.activate(false).map_err(|e| format!("{e:?}")));
+                if let Err(e) = resumed {
+                    tracing::warn!("drm did not resume: {e}");
                 }
                 data.active = true;
                 data.frame_pending = false;
@@ -183,9 +236,7 @@ pub fn init(event_loop: &mut EventLoop<'static, DriveDeck>, state: &mut DriveDec
     state.output = Some(output);
     state.backend = Backend::Udev(UdevData {
         session,
-        renderer,
-        manager,
-        output: drm_output,
+        gpu,
         active: true,
         render_scheduled: false,
         frame_pending: false,
@@ -211,8 +262,9 @@ pub fn schedule_render(state: &mut DriveDeck) {
 fn on_vblank(state: &mut DriveDeck) {
     let again = {
         let Backend::Udev(data) = &mut state.backend else { return };
-        if let Err(e) = data.output.frame_submitted() {
-            tracing::warn!("frame: {e:?}");
+        let submitted = with_gpu!(&mut data.gpu, |_renderer, _manager, output| output.frame_submitted().map(|_| ()).map_err(|e| format!("{e:?}")));
+        if let Err(e) = submitted {
+            tracing::warn!("frame: {e}");
         }
         data.frame_pending = false;
         std::mem::take(&mut data.redraw_after_vblank)
@@ -227,15 +279,23 @@ fn render(state: &mut DriveDeck) {
     let Backend::Udev(mut data) = std::mem::replace(&mut state.backend, Backend::None) else { return };
     data.render_scheduled = false;
     if data.active {
-        let elements = render::elements(state, &mut data.renderer);
-        match data.output.render_frame(&mut data.renderer, &elements, render::CLEAR_COLOR, FrameFlags::DEFAULT) {
-            Ok(result) if !result.is_empty => match data.output.queue_frame(()) {
-                Ok(()) => data.frame_pending = true,
-                Err(e) => tracing::warn!("queue frame: {e:?}"),
-            },
-            Ok(_) => {}
-            Err(e) => tracing::warn!("render: {e:?}"),
-        }
+        data.frame_pending = with_gpu!(&mut data.gpu, |renderer, _manager, output| {
+            let elements = render::elements(state, renderer);
+            match output.render_frame(renderer, &elements, render::CLEAR_COLOR, FrameFlags::DEFAULT) {
+                Ok(result) if !result.is_empty => match output.queue_frame(()) {
+                    Ok(()) => true,
+                    Err(e) => {
+                        tracing::warn!("queue frame: {e:?}");
+                        false
+                    }
+                },
+                Ok(_) => false,
+                Err(e) => {
+                    tracing::warn!("render: {e:?}");
+                    false
+                }
+            }
+        });
     }
     let pending = data.frame_pending;
     state.backend = Backend::Udev(data);

@@ -89,6 +89,9 @@ pub struct DriveDeck {
     /// False after touch input, true again when a mouse moves.
     pub cursor_visible: bool,
     pub cursor_arrow: MemoryRenderBuffer,
+    /// When clients last got their frame callback, see `render::frame_done`.
+    pub last_frame_done: Option<Instant>,
+    pub frame_done_pending: bool,
 
     pub shell_pid: Option<u32>,
     pub shell_window: Option<Window>,
@@ -162,6 +165,8 @@ impl DriveDeck {
             cursor_status: CursorImageStatus::default_named(),
             cursor_visible: false,
             cursor_arrow: super::cursor::arrow(),
+            last_frame_done: None,
+            frame_done_pending: false,
             shell_pid: None,
             shell_window: None,
             control: None,

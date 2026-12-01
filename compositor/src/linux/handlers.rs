@@ -92,7 +92,7 @@ impl DmabufHandler for DriveDeck {
     fn dmabuf_imported(&mut self, _global: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
         let imported = match &mut self.backend {
             Backend::Winit(data) => data.backend.renderer().import_dmabuf(&dmabuf, None).is_ok(),
-            Backend::Udev(data) => data.renderer.import_dmabuf(&dmabuf, None).is_ok(),
+            Backend::Udev(data) => data.gpu.import_dmabuf(&dmabuf),
             Backend::None => false,
         };
         if imported {
