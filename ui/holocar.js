@@ -8,8 +8,6 @@
   const LENGTH = 4.8;
   const ALONG = 84; // sections from the rear to the front
   const AROUND = 52; // points around each section
-  const RING_EVERY = 4; // every 4th section drawn as a ring
-  const LINE_EVERY = 4; // every 4th point around drawn as a line along the body
   const WHEEL_X = [1.48, -1.5];
   const WHEEL_R = 0.37;
   const WHEEL_Z = 0.84;
@@ -168,8 +166,8 @@
     varying float vAlpha;
     void main() {
       float f = pow(vFresnel, 2.2);
-      float a = (uBase + uEdge * f + 0.3 * vBright) * vAlpha;
-      gl_FragColor = vec4(uColor * (0.55 + 1.2 * f + 1.4 * vBright), a);
+      float a = (uBase + uEdge * f + 0.12 * vBright) * vAlpha;
+      gl_FragColor = vec4(uColor * (0.6 + 1.1 * f + 0.7 * vBright), a);
     }
   `;
 
@@ -215,11 +213,15 @@
       points: shader(POINT_VERTEX, POINT_FRAGMENT, { uSize: { value: 0.075 } }),
       lines: shader(LINE_VERTEX, LINE_FRAGMENT, { uBase: { value: 0.55 }, uAlpha: { value: 0.28 } }),
       // the lines that draw the shape: roof, shoulders, sills, a little brighter
-      key: shader(LINE_VERTEX, LINE_FRAGMENT, { uBase: { value: 1.0 }, uAlpha: { value: 0.75 } }),
-      floor: shader(LINE_VERTEX, LINE_FRAGMENT, { uBase: { value: 0.6 }, uAlpha: { value: 0.22 } }),
-      shell: ghost(0.025, 0.55),
-      parts: ghost(0.06, 0.75),
-      dark: ghost(0.1, 0.45),
+      key: shader(LINE_VERTEX, LINE_FRAGMENT, { uBase: { value: 0.9 }, uAlpha: { value: 0.3 } }),
+      floor: shader(LINE_VERTEX, LINE_FRAGMENT, { uBase: { value: 0.6 }, uAlpha: { value: 0.1 } }),
+      shell: ghost(0.03, 0.9),
+      // the parts inside look real: polished metal, dark metal, rubber, dark trim
+      metal: Object.assign(new THREE.MeshStandardMaterial({ color: 0xc8d0da, metalness: 0.9, roughness: 0.28 }), { name: 'chrome' }),
+      darkMetal: Object.assign(new THREE.MeshStandardMaterial({ color: 0x4d545e, metalness: 0.8, roughness: 0.45 }), { name: 'metal' }),
+      rubber: Object.assign(new THREE.MeshStandardMaterial({ color: 0x0d0e10, metalness: 0, roughness: 0.9 }), { name: 'tyre' }),
+      trim: Object.assign(new THREE.MeshStandardMaterial({ color: 0x111317, metalness: 0.05, roughness: 0.85 }), { name: 'trim' }),
+      caliper: Object.assign(new THREE.MeshStandardMaterial({ color: 0xc0262b, metalness: 0.4, roughness: 0.35, emissive: 0x300000 }), { name: 'caliper' }),
       front: new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 }),
       rear: new THREE.LineBasicMaterial({ color: 0xff3040, transparent: true, opacity: 0.95 }),
     };
@@ -252,26 +254,22 @@
   }
 
   // brake caliper, does not turn with the wheel
-  function caliperFor(wx, side) {
-    const caliper = box(light('caliper', 0xff3b30), 0.1, 0.16, 0.06, wx + 0.12, WHEEL_R + 0.12, side * (WHEEL_Z - 0.05));
-    caliper.material.opacity = 0.75;
+  function caliperFor(m, wx, side) {
+    const caliper = box(m.caliper, 0.1, 0.16, 0.06, wx + 0.12, WHEEL_R + 0.12, side * (WHEEL_Z - 0.05));
     caliper.rotation.z = -0.5;
     return caliper;
   }
 
   // a coil spring as a line helix around a shock absorber
   function spring(m, x, z) {
-    const pts = [];
     const turns = 7;
-    const n = turns * 16;
-    for (let k = 0; k < n; k++) {
-      const t0 = k / n;
-      const t1 = (k + 1) / n;
-      const at = (t) => new THREE.Vector3(x + Math.cos(t * turns * 2 * Math.PI) * 0.075, 0.45 + t * 0.45, z + Math.sin(t * turns * 2 * Math.PI) * 0.075);
-      pts.push([at(t0), at(t1)]);
+    class Helix extends THREE.Curve {
+      getPoint(t) {
+        return new THREE.Vector3(x + Math.cos(t * turns * 2 * Math.PI) * 0.075, 0.45 + t * 0.45, z + Math.sin(t * turns * 2 * Math.PI) * 0.075);
+      }
     }
     const group = new THREE.Group();
-    group.add(linesOf(pts, m.key, new THREE.Vector3()), cylinder(m.parts, 0.025, 0.55, x, 0.68, z));
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(new Helix(), 140, 0.012, 6), m.metal), cylinder(m.darkMetal, 0.025, 0.55, x, 0.68, z));
     return group;
   }
 
@@ -279,44 +277,39 @@
   function buildInside(m) {
     const g = new THREE.Group();
     // frame rails and the battery between the axles, like an electric car
-    [-0.55, 0.55].forEach((z) => g.add(box(m.parts, 4.1, 0.07, 0.09, 0, 0.33, z)));
-    g.add(box(m.parts, 2.55, 0.11, 1.25, -0.02, 0.31, 0));
-    const cells = [];
-    for (let k = -5; k <= 5; k++) {
-      cells.push([new THREE.Vector3(k * 0.23, 0.37, -0.6), new THREE.Vector3(k * 0.23, 0.37, 0.6)]);
-    }
-    for (let k = -2; k <= 2; k++) {
-      cells.push([new THREE.Vector3(-1.25, 0.37, k * 0.25), new THREE.Vector3(1.25, 0.37, k * 0.25)]);
-    }
-    g.add(linesOf(cells, m.key, new THREE.Vector3()));
-    // axles with a motor in the middle, front and rear
+    [-0.55, 0.55].forEach((z) => g.add(box(m.metal, 4.1, 0.07, 0.09, 0, 0.33, z)));
+    g.add(box(m.darkMetal, 2.55, 0.11, 1.25, -0.02, 0.31, 0));
+    // axles with a motor in the middle, front and rear, springs and wishbones at every wheel
     WHEEL_X.forEach((wx) => {
-      g.add(cylinder(m.parts, 0.035, 1.5, wx, WHEEL_R, 0, 'z'));
-      g.add(cylinder(m.parts, 0.16, 0.42, wx, WHEEL_R + 0.02, 0, 'z'));
+      g.add(cylinder(m.metal, 0.035, 1.5, wx, WHEEL_R, 0, 'z'));
+      g.add(cylinder(m.darkMetal, 0.16, 0.42, wx, WHEEL_R + 0.02, 0, 'z'));
       [1, -1].forEach((side) => {
         g.add(spring(m, wx, side * 0.62));
-        // wishbone from the frame to the wheel
-        g.add(linesOf([
-          [new THREE.Vector3(wx - 0.25, 0.3, side * 0.45), new THREE.Vector3(wx, 0.28, side * 0.72)],
-          [new THREE.Vector3(wx + 0.25, 0.3, side * 0.45), new THREE.Vector3(wx, 0.28, side * 0.72)],
-        ], m.key, new THREE.Vector3()));
+        [-0.25, 0.25].forEach((dx) => {
+          const from = new THREE.Vector3(wx + dx, 0.3, side * 0.45);
+          const to = new THREE.Vector3(wx, 0.28, side * 0.72);
+          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, from.distanceTo(to), 8), m.metal);
+          arm.position.copy(from).add(to).multiplyScalar(0.5);
+          arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+          g.add(arm);
+        });
       });
     });
     // seats: two in front, a bench behind
     [-0.38, 0.38].forEach((z) => {
-      g.add(box(m.parts, 0.5, 0.12, 0.48, -0.05, 0.52, z));
-      const back = box(m.parts, 0.12, 0.62, 0.46, -0.33, 0.86, z);
+      g.add(box(m.trim, 0.5, 0.12, 0.48, -0.05, 0.52, z));
+      const back = box(m.trim, 0.12, 0.62, 0.46, -0.33, 0.86, z);
       back.rotation.z = 0.22;
-      g.add(back, box(m.parts, 0.1, 0.16, 0.26, -0.43, 1.24, z));
+      g.add(back, box(m.trim, 0.1, 0.16, 0.26, -0.43, 1.24, z));
     });
-    g.add(box(m.parts, 0.5, 0.12, 1.2, -1.05, 0.5, 0));
-    const bench = box(m.parts, 0.12, 0.55, 1.2, -1.32, 0.8, 0);
+    g.add(box(m.trim, 0.5, 0.12, 1.2, -1.05, 0.5, 0));
+    const bench = box(m.trim, 0.12, 0.55, 1.2, -1.32, 0.8, 0);
     bench.rotation.z = 0.25;
     g.add(bench);
     // dashboard, steering column and wheel on the left
-    g.add(box(m.parts, 0.28, 0.14, 1.45, 0.82, 0.92, 0));
-    g.add(cylinder(m.parts, 0.02, 0.45, 0.62, 0.86, -0.38, 'x'));
-    const steering = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 8, 32), m.parts);
+    g.add(box(m.trim, 0.28, 0.14, 1.45, 0.82, 0.92, 0));
+    g.add(cylinder(m.darkMetal, 0.02, 0.45, 0.62, 0.86, -0.38, 'x'));
+    const steering = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 8, 32), m.trim);
     steering.position.set(0.42, 0.9, -0.38);
     steering.rotation.y = Math.PI / 2;
     steering.rotation.x = 0.35;
@@ -339,9 +332,10 @@
     [-0.55, 0.05].forEach((z, k) => {
       const pivot = new THREE.Group();
       pivot.name = k === 0 ? 'wiper-left' : 'wiper-right';
-      pivot.position.set(1.2, 1.0, z);
-      // the screen leans back, the wiper turns about its normal
-      pivot.rotation.z = 0.62;
+      pivot.position.set(1.1, 1.05, z);
+      // the screen leans back; turned like this, local x is its normal, and car3d.js turns the
+      // wiper about local x, so it stays on the glass
+      pivot.rotation.z = 1.14;
       const arm = box(light('wiper', 0xdfe8f5), 0.015, 0.015, 0.62, 0, 0.02, 0.31);
       arm.material.opacity = 0.7;
       pivot.add(arm);
@@ -367,10 +361,10 @@
       grid.push(row);
     }
 
-    const body = { points: [], lines: [], key: [] };
-    const doors = { 1: { points: [], lines: [], key: [] }, '-1': { points: [], lines: [], key: [] } };
-    // around index of the bright shape lines: side middle, shoulders, roof centre, sills
-    const KEY = new Set([0, 6, 13, 20, 26, 32, 39, 46].map((j) => j % AROUND));
+    const body = { key: [] };
+    const doors = { 1: { key: [] }, '-1': { key: [] } };
+    // a few lines that draw the shape: the shoulders and the roof centre, nothing else
+    const KEY = new Set([6, 13, 20, 32, 46].map((j) => j % AROUND));
     const bucket = (a, b) => {
       const door = b ? (a.door === b.door ? a.door : 0) : a.door;
       return door ? doors[door] : body;
@@ -381,23 +375,16 @@
         if (cell.skip) {
           return;
         }
-        bucket(cell).points.push(cell.p);
-        const around = row[(j + 1) % AROUND];
-        if (i % RING_EVERY === 0 && !around.skip) {
-          bucket(cell, around).lines.push([cell.p, around.p]);
-        }
         const next = grid[i + 1] && grid[i + 1][j];
-        if (next && j % LINE_EVERY === 0 && !next.skip) {
-          // a line that crosses the door edge belongs to neither, it is left out so doors come off cleanly
-          if (cell.door === next.door) {
-            bucket(cell, next)[KEY.has(j) ? 'key' : 'lines'].push([cell.p, next.p]);
-          }
+        // a line that crosses the door edge belongs to neither, so doors come off cleanly
+        if (next && KEY.has(j) && !next.skip && cell.door === next.door) {
+          bucket(cell, next).key.push([cell.p, next.p]);
         }
       });
     });
 
     const origin = new THREE.Vector3();
-    root.add(pointsOf(body.points, m.points, origin), linesOf(body.lines, m.lines, origin), linesOf(body.key, m.key, origin));
+    root.add(linesOf(body.key, m.key, origin));
 
     // the shell: a clear surface over the grid, one for the body and one per door
     const shells = { 0: [], 1: [], '-1': [] };
@@ -411,16 +398,30 @@
         if (door === 0 && quad.some((c) => c.door)) {
           continue; // the gap around the door
         }
-        shells[door].push(quad.map((c) => c.p));
+        shells[door].push([[i, j], [i, (j + 1) % AROUND], [i + 1, (j + 1) % AROUND], [i + 1, j]]);
       }
     }
+    // shared vertices, so the normals are smooth and the glass has no facets
     const shellMesh = (quads, from) => {
+      const index = new Map();
       const positions = [];
-      quads.forEach(([a, b, c, d]) => {
-        [a, b, c, a, c, d].forEach((p) => positions.push(p.x - from.x, p.y - from.y, p.z - from.z));
+      const indices = [];
+      const vertex = ([i, j]) => {
+        const key = i * AROUND + j;
+        if (!index.has(key)) {
+          const p = grid[i][j].p;
+          index.set(key, positions.length / 3);
+          positions.push(p.x - from.x, p.y - from.y, p.z - from.z);
+        }
+        return index.get(key);
+      };
+      quads.forEach((quad) => {
+        const [a, b, c, d] = quad.map(vertex);
+        indices.push(a, b, c, a, c, d);
       });
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setIndex(indices);
       geometry.computeVertexNormals();
       return new THREE.Mesh(geometry, m.shell);
     };
@@ -441,8 +442,6 @@
       inner.rotation.y = -Math.PI / 2;
       inner.add(
         shellMesh(shells[side], hinge),
-        pointsOf(doors[side].points, m.points, hinge),
-        linesOf(doors[side].lines, m.lines, hinge),
         linesOf(doors[side].key, m.key, hinge),
       );
       node.add(inner);
@@ -469,35 +468,29 @@
         const wheel = new THREE.Group();
         wheel.name = `wheel-${front === 0 ? 'front' : 'back'}-${side > 0 ? 'right' : 'left'}`;
         wheel.position.set(wx, WHEEL_R, side * WHEEL_Z);
-        const ring = [];
-        const pts = [];
-        const n = 40;
-        [-0.11, 0.11].forEach((dz) => {
-          for (let k = 0; k < n; k++) {
-            const a = (2 * Math.PI * k) / n;
-            const b = (2 * Math.PI * (k + 1)) / n;
-            const pa = new THREE.Vector3(Math.cos(a) * WHEEL_R, Math.sin(a) * WHEEL_R, dz);
-            ring.push([pa, new THREE.Vector3(Math.cos(b) * WHEEL_R, Math.sin(b) * WHEEL_R, dz)]);
-            pts.push(pa);
-          }
-        });
+        // tyre, rim with five spokes and the brake disc behind it
+        const tyre = new THREE.Mesh(new THREE.TorusGeometry(WHEEL_R - 0.1, 0.1, 14, 40), m.rubber);
+        tyre.scale.z = 1.25;
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R - 0.17, WHEEL_R - 0.17, 0.04, 32, 1, true), m.metal);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.z = side * 0.06;
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.06, 16), m.metal);
+        hub.rotation.x = Math.PI / 2;
+        hub.position.z = side * 0.08;
+        wheel.add(tyre, rim, hub);
         for (let k = 0; k < 5; k++) {
-          const a = (2 * Math.PI * k) / 5;
-          ring.push([
-            new THREE.Vector3(0, 0, side * 0.11),
-            new THREE.Vector3(Math.cos(a) * WHEEL_R * 0.72, Math.sin(a) * WHEEL_R * 0.72, side * 0.11),
-          ]);
+          const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.035, WHEEL_R - 0.2, 0.025), m.metal);
+          const a2 = (2 * Math.PI * k) / 5;
+          spoke.position.set(Math.cos(a2) * (WHEEL_R - 0.2) / 2, Math.sin(a2) * (WHEEL_R - 0.2) / 2, side * 0.08);
+          spoke.rotation.z = a2 - Math.PI / 2;
+          wheel.add(spoke);
         }
-        wheel.add(linesOf(ring, m.lines, origin), pointsOf(pts, m.points, origin));
-        // tyre, brake disc and caliper inside the rings
-        const tyre = new THREE.Mesh(new THREE.TorusGeometry(WHEEL_R - 0.085, 0.085, 10, 36), m.dark);
-        tyre.scale.z = 1.35;
-        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.025, 28), m.parts);
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.025, 28), m.darkMetal);
         disc.rotation.x = Math.PI / 2;
-        disc.position.z = -side * 0.03;
-        wheel.add(tyre, disc);
+        disc.position.z = -side * 0.02;
+        wheel.add(disc);
         wheel.userData.caliper = side;
-        root.add(caliperFor(wx, side));
+        root.add(caliperFor(m, wx, side));
         root.add(wheel);
       });
     });
