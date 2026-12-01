@@ -1,12 +1,35 @@
 # DriveDeck
 
-A Tesla-style car infotainment system on Linux. An own Wayland compositor (Rust, Smithay) owns the
-screen, a small Rust host shows the web UI full screen and gives it access to the system (volume, speech,
-apps, later CAN and GPS). Apps are web apps or native Rust apps, both built with the DriveDeck Kit. The UI
-is plain HTML/JS, with three.js for the 3D car and Leaflet for the map.
+**An open infotainment system for cars, in the style of a Tesla, on Linux.** It boots straight into its
+own Wayland compositor, shows the map, a see-through 3D car and the apps, and lets anyone publish apps
+from GitHub. Runs on a Raspberry Pi behind the car screen, or in a VM on a Mac.
 
-Earlier versions were an Android launcher for the Carlinkit CPC200 T-Box. That code is kept in git:
-branch `main` (WebView app, v3.1) and tag `android-final` (Kotlin/Compose rewrite).
+![Test drive with navigation](docs/media/drive.gif)
+
+## Screens
+
+| | |
+|---|---|
+| ![Home](docs/media/home.jpg) **Home:** map, the car as an x-ray hologram (no real model, drawn in code), climate and apps in the bar | ![Doors](docs/media/doors.jpg) **The car:** tap it to open the doors, drag to turn it, lights, indicators, brake lights and wipers work |
+| ![Controls](docs/media/controls.jpg) **Controls** like in a Tesla: menu left, page right, the car stays in view | ![Colour](docs/media/controls-vehicle.jpg) **Car:** colour of the hologram |
+| ![Display](docs/media/controls-display.jpg) **Display:** language, 3D quality, mouse | ![Phone setup](docs/media/controls-phone.jpg) **Set up with the phone:** scan the QR code, enter keys, logins and places on the phone, nothing is typed in the car |
+| ![Apps](docs/media/apps.jpg) **Apps:** hold an app and drag it into the bar | ![App Store](docs/media/store.jpg) **App Store:** apps from GitHub, with stars and reviews |
+| ![Native app](docs/media/native-app.jpg) **Native Rust app** in the app area, placed by the compositor, with the DriveDeck Kit | ![Chromium](docs/media/browser.jpg) **Chromium** as the browser, private by policy, controlled by the assistant |
+
+## What is in it
+
+- **Own compositor** (Rust, [Smithay](https://github.com/Smithay/smithay)): the shell fills the screen,
+  apps get the area the layout gives them and nothing else. OpenGL on a GPU, pixman without one.
+- **Web apps and native Rust apps**, published from any GitHub repo. Native apps run in a bubblewrap
+  sandbox, both only get the car data their manifest asks for.
+- **DriveDeck Kit**: `kit/layout.json` defines zones, sizes, colours and the driving rules, the web
+  components and the Rust crate follow it. See [docs/kit.md](docs/kit.md).
+- **Voice assistant** through [OpenRouter](https://openrouter.ai): speech recognition, a language model
+  with tools (navigation, apps, the browser) and a natural voice, all with one key.
+- **Navigation** with OpenStreetMap, turn by turn, lane hints, and a **test drive** that drives the route
+  by itself on a desk.
+- **Setup from the phone** by QR code: AI key, voice, browser start page and bookmarks, logins, home and
+  work.
 
 ## Layout
 
@@ -69,11 +92,24 @@ os/vm/run.sh ssh sudo reboot
 After the reboot the VM window shows DriveDeck straight away, without a desktop. After code changes run
 `deploy` again, then `os/vm/run.sh ssh sudo systemctl restart drivedeck`.
 
+## Try it
+
+- **Test drive:** Controls, Controls page, "Test drive", then search a destination at the top of the map
+  and start the navigation. The car drives the route, slows down for turns and stops at the destination.
+- **Phone setup:** Controls, Connections, "Set up with your phone". Phone and car (or the Mac) must be in
+  the same network. In the VM the QR code points to the Mac (`DRIVEDECK_SETUP_HOST`, port 8640 is
+  forwarded).
+- **Assistant:** needs the OpenRouter key from the phone setup. Tap the orb in the bar and speak, for
+  example "open the browser and look up the weather in Berlin" or "navigate home". Defaults: Claude Haiku
+  5.5 for the assistant, Whisper Large v3 Turbo for speech, Gemini 3.8 Flash TTS for the voice, all can
+  be changed on the phone page.
+
 ## Bridge
 
-The UI talks to the host through `window.TBox` (`host/src/bridge.js`). Implemented so far: `appVersion`,
-`getVolume`, `getMaxVolume`, `setVolume` (PipeWire on Linux), `speak` and `setSpeechLanguage` (espeak-ng).
-Features whose bridge calls are missing (browser, OBD, pairing, updates) hide themselves.
+The UI talks to the host through `window.TBox` and `window.DriveDeck` (`host/src/bridge.js`): volume
+(PipeWire), speech (OpenRouter with a cache, espeak-ng as fallback), the assistant (`host/src/assistant.rs`:
+OpenRouter chat and transcription, the microphone), the browser (`host/src/cdp.rs`: DevTools over a pipe,
+no port that apps could reach), apps and the phone setup (`host/src/setup.rs`).
 
 ## Apps
 
@@ -87,7 +123,7 @@ Details: [docs/apps.md](docs/apps.md) and [docs/kit.md](docs/kit.md).
 
 ## Roadmap
 
-1. Port the rest of the bridge: GPS (gpsd), assistant (speech input, LLM), updates
+1. GPS (gpsd), updates over the air
 2. More app APIs (media, navigation), signed releases
 3. Car input: read the controller knob from CAN (socketcan) and map it to focus navigation
 4. Own image with Buildroot, read-only root file system, fast boot
