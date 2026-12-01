@@ -35,6 +35,9 @@
   };
 
   // System services of the new Linux host, used by the store and the app runtime.
+  // Called when the phone saved settings, the UI replaces it to react.
+  window.__drivedeck.settingsChanged = () => {};
+
   // Set by store.js: events of the compositor and SDK calls of native apps.
   window.__drivedeck.compositorEvent = () => {};
   window.__drivedeck.nativeCall = (appId, callId) =>
@@ -60,6 +63,11 @@
       return request('installApp', { id: entry.id, url: download.url, sha256: download.sha256 || null });
     },
     removeApp: (id) => request('removeApp', { id }),
+    /** Setup from the phone: {url, seconds} for the QR code. */
+    setupStart: () => request('setupStart'),
+    setupStop: () => send('setupStop'),
+    /** Settings without secrets ({openrouterKey: true, ...}). */
+    settings: () => request('settings'),
     /** rect in screen pixels, where the native app is shown. */
     nativeOpen: (id, rect) => request('nativeOpen', { id, rect }),
     nativeHide: () => send('nativeHide'),

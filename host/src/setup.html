@@ -1,0 +1,154 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DriveDeck</title>
+<style>
+  :root { color-scheme: dark; --bg: #0f1012; --card: #18191c; --line: #2a2b31; --text: #f2f2f4; --muted: #8b8c94; --accent: #3e6ae1; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 16px 120px; }
+  h1 { font-size: 24px; margin: 8px 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; }
+  section { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 17px; margin: 0 0 4px; }
+  section > small { display: block; color: var(--muted); margin-bottom: 12px; }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 6px; }
+  input, select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  .row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-top: 8px; }
+  .row.three { grid-template-columns: 1.2fr 1fr 1fr auto; }
+  .row button { padding: 0 12px; border: 0; border-radius: 10px; background: #2a2b31; color: var(--text); font-size: 18px; }
+  button.add { margin-top: 10px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 10px; background: none; color: var(--muted); font: inherit; }
+  .save { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 30%); }
+  .save button { width: 100%; max-width: 560px; display: block; margin: 0 auto; padding: 16px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: 600 17px system-ui; }
+  .msg { text-align: center; margin: 8px 0 0; color: var(--muted); }
+  .set { color: #46e0a0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>DriveDeck</h1>
+  <p class="lead" data-t="lead"></p>
+
+  <section>
+    <h2 data-t="ai"></h2>
+    <small data-t="aiHint"></small>
+    <label for="key" data-t="key"></label>
+    <input id="key" type="password" autocomplete="off" spellcheck="false">
+    <label for="ttsModel" data-t="voice"></label>
+    <select id="ttsModel">
+      <option value="google/gemini-3.8-flash-tts">Google Gemini 3.8 Flash TTS (0.50 $ / 1M)</option>
+      <option value="fish-audio/s2.1-pro-free:free">Fish Audio S2.1 Pro (free)</option>
+      <option value="elevenlabs/eleven-flash-v2.5">ElevenLabs Flash 2.5 (40 $ / 1M)</option>
+      <option value="off" data-t="voiceOff"></option>
+    </select>
+    <label for="ttsVoice" data-t="voiceName"></label>
+    <input id="ttsVoice" placeholder="Kore">
+  </section>
+
+  <section>
+    <h2>Chromium</h2>
+    <small data-t="browserHint"></small>
+    <label for="home" data-t="startPage"></label>
+    <input id="browserHome" type="url" placeholder="https://duckduckgo.com">
+    <label data-t="bookmarks"></label>
+    <div id="bookmarks"></div>
+    <button class="add" id="addBookmark" data-t="addBookmark"></button>
+  </section>
+
+  <section>
+    <h2 data-t="logins"></h2>
+    <small data-t="loginsHint"></small>
+    <div id="logins"></div>
+    <button class="add" id="addLogin" data-t="addLogin"></button>
+  </section>
+
+  <section>
+    <h2 data-t="places"></h2>
+    <label for="homeAddress" data-t="homePlace"></label>
+    <input id="homeAddress" autocomplete="street-address">
+    <label for="workAddress" data-t="workPlace"></label>
+    <input id="workAddress">
+  </section>
+</main>
+<div class="save"><button id="save" data-t="save"></button><p class="msg" id="msg"></p></div>
+
+<script>
+  const DATA = __SETUP__;
+  const TEXT = {
+    de: { lead: 'Hier richtest du das Auto ein, nichts muss im Auto getippt werden.', ai: 'KI und Stimme', aiHint: 'OpenRouter-Schlüssel für den Assistenten und die Sprachausgabe.', key: 'OpenRouter API-Schlüssel', keySet: 'gespeichert, leer lassen zum Behalten', voice: 'Stimme', voiceOff: 'Aus (eingebaute Stimme)', voiceName: 'Name der Stimme (optional)', browserHint: 'Startseite und Lesezeichen des Browsers.', startPage: 'Startseite', bookmarks: 'Lesezeichen', addBookmark: '+ Lesezeichen', name: 'Name', logins: 'Anmeldungen', loginsHint: 'Für den Assistenten: er kann sich damit auf Seiten anmelden. Bleiben im Auto.', addLogin: '+ Anmeldung', site: 'Seite', user: 'Benutzer', password: 'Passwort', passwordSet: 'gespeichert', places: 'Orte', homePlace: 'Zuhause', workPlace: 'Arbeit', save: 'Ans Auto senden', saved: 'Gespeichert. Das Auto übernimmt es sofort.', failed: 'Fehler: ' },
+    tr: { lead: 'Arabayı buradan ayarla, arabada hiçbir şey yazmana gerek yok.', ai: 'Yapay zekâ ve ses', aiHint: 'Asistan ve sesli anlatım için OpenRouter anahtarı.', key: 'OpenRouter API anahtarı', keySet: 'kayıtlı, korumak için boş bırak', voice: 'Ses', voiceOff: 'Kapalı (dahili ses)', voiceName: 'Ses adı (isteğe bağlı)', browserHint: 'Tarayıcının açılış sayfası ve yer imleri.', startPage: 'Açılış sayfası', bookmarks: 'Yer imleri', addBookmark: '+ Yer imi', name: 'Ad', logins: 'Girişler', loginsHint: 'Asistan için: sitelere bununla giriş yapabilir. Arabada kalır.', addLogin: '+ Giriş', site: 'Site', user: 'Kullanıcı', password: 'Şifre', passwordSet: 'kayıtlı', places: 'Yerler', homePlace: 'Ev', workPlace: 'İş', save: 'Arabaya gönder', saved: 'Kaydedildi. Araba hemen kullanıyor.', failed: 'Hata: ' },
+    en: { lead: 'Set up the car here, nothing has to be typed in the car.', ai: 'AI and voice', aiHint: 'OpenRouter key for the assistant and the voice.', key: 'OpenRouter API key', keySet: 'saved, leave empty to keep it', voice: 'Voice', voiceOff: 'Off (built-in voice)', voiceName: 'Voice name (optional)', browserHint: 'Start page and bookmarks of the browser.', startPage: 'Start page', bookmarks: 'Bookmarks', addBookmark: '+ Bookmark', name: 'Name', logins: 'Logins', loginsHint: 'For the assistant: it can sign in to sites with them. They stay in the car.', addLogin: '+ Login', site: 'Site', user: 'User', password: 'Password', passwordSet: 'saved', places: 'Places', homePlace: 'Home', workPlace: 'Work', save: 'Send to the car', saved: 'Saved. The car uses it right away.', failed: 'Error: ' },
+  };
+  const lang = (navigator.language || 'en').slice(0, 2);
+  const T = TEXT[lang] || TEXT.en;
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = T[el.dataset.t]; });
+  const $ = (id) => document.getElementById(id);
+
+  $('key').placeholder = DATA.openrouterKey ? T.keySet : 'sk-or-...';
+  if (DATA.openrouterKey) $('key').previousElementSibling.innerHTML += ' <span class="set">✓</span>';
+  $('ttsModel').value = DATA.ttsModel;
+  $('ttsVoice').value = DATA.ttsVoice;
+  $('browserHome').value = DATA.browserHome || '';
+  $('homeAddress').value = DATA.home || '';
+  $('workAddress').value = DATA.work || '';
+
+  function row(container, fields, values, three) {
+    const div = document.createElement('div');
+    div.className = three ? 'row three' : 'row';
+    fields.forEach(([name, type, placeholder]) => {
+      const input = document.createElement('input');
+      input.name = name;
+      input.type = type;
+      input.placeholder = placeholder;
+      input.value = values[name] && typeof values[name] === 'string' ? values[name] : '';
+      if (type === 'password') {
+        input.autocomplete = 'off';
+        if (values.password === true) input.placeholder = T.passwordSet;
+      }
+      div.appendChild(input);
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.onclick = () => div.remove();
+    div.appendChild(remove);
+    container.appendChild(div);
+  }
+  const bookmarkFields = [['name', 'text', T.name], ['url', 'url', 'https://']];
+  const loginFields = [['site', 'text', T.site], ['user', 'text', T.user], ['password', 'password', T.password]];
+  (DATA.bookmarks || []).forEach((b) => row($('bookmarks'), bookmarkFields, b));
+  (DATA.logins || []).forEach((l) => row($('logins'), loginFields, l, true));
+  $('addBookmark').onclick = () => row($('bookmarks'), bookmarkFields, {});
+  $('addLogin').onclick = () => row($('logins'), loginFields, {}, true);
+
+  const read = (container) => [...container.querySelectorAll('.row')].map((r) =>
+    Object.fromEntries([...r.querySelectorAll('input')].map((i) => [i.name, i.value.trim()])));
+
+  $('save').onclick = async () => {
+    $('save').disabled = true;
+    const body = {
+      openrouterKey: $('key').value.trim(),
+      ttsModel: $('ttsModel').value,
+      ttsVoice: $('ttsVoice').value.trim(),
+      browserHome: $('browserHome').value.trim(),
+      bookmarks: read($('bookmarks')).filter((b) => b.url),
+      logins: read($('logins')).filter((l) => l.site),
+      home: $('homeAddress').value.trim(),
+      work: $('workAddress').value.trim(),
+    };
+    try {
+      const res = await fetch(location.pathname, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await res.json();
+      $('msg').textContent = data.ok ? T.saved : T.failed + data.error;
+      if (data.ok) $('key').value = '';
+    } catch (e) {
+      $('msg').textContent = T.failed + e.message;
+    }
+    $('save').disabled = false;
+  };
+</script>
+</body>
+</html>

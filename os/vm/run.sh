@@ -67,7 +67,7 @@ start() {
     -drive if=virtio,format=raw,readonly=on,file="$DIR/seed.iso" \
     -device virtio-gpu-pci,xres=1920,yres=720 \
     -device qemu-xhci -device usb-kbd -device usb-tablet \
-    -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22 \
+    -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22,hostfwd=tcp::8640-:8640 \
     -display cocoa \
     -serial file:"$DIR/serial.log" \
     -monitor unix:"$DIR/monitor.sock",server,nowait \

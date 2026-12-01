@@ -178,7 +178,16 @@
 
     <section class="controls-page" data-page-content="connect">
       <h2>Verbindungen</h2>
-      <button class="ctl-row" data-action="pair"><b>Handy koppeln</b><small>QR-Code mit dem Handy scannen</small><i class="chevron"></i></button>
+      <button class="ctl-row" data-action="phone-setup"><b>Mit dem Handy einrichten</b><small>KI-Schlüssel, Browser, Anmeldungen, Orte</small><i class="chevron"></i></button>
+      <div class="phone-setup" hidden>
+        <img class="phone-qr" alt="">
+        <div>
+          <p>Mit der Kamera des Handys scannen. Handy und Auto müssen im selben Netz sein (zum Beispiel am Hotspot des Handys).</p>
+          <p class="phone-url"></p>
+        </div>
+      </div>
+      <div class="ctl-row"><b>OpenRouter</b><small data-setting="openrouterKey"></small></div>
+      <div class="ctl-row"><b>Stimme</b><small data-setting="ttsModel"></small></div>
     </section>
 
     <section class="controls-page" data-page-content="assistant">

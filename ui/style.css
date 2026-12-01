@@ -2544,3 +2544,37 @@ body.dragging-app * {
 #dock:not(.as-talking) .as-caption {
   display: none;
 }
+
+/* QR code for the setup from the phone */
+.phone-setup {
+  display: flex;
+  gap: 2vw;
+  align-items: center;
+  margin: 1.4vh 0;
+  padding: 2vh 1.6vw;
+  border-radius: 1.6vh;
+  background: var(--panel-2);
+}
+
+.phone-setup[hidden] {
+  display: none;
+}
+
+.phone-qr {
+  width: 24vh;
+  height: 24vh;
+  flex: none;
+  border-radius: 1vh;
+  background: #fff;
+  image-rendering: pixelated;
+}
+
+.phone-setup p {
+  margin: 0 0 1vh;
+  font-size: 2.2vh;
+}
+
+.phone-url {
+  color: var(--muted);
+  word-break: break-all;
+}

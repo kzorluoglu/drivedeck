@@ -374,7 +374,98 @@
     }
     sheet.querySelectorAll('[data-set-lang]').forEach((b) => b.classList.toggle('on', b.dataset.setLang === window.i18n.lang));
     showControlsPage(controlsPage);
+    showSettings();
     window.i18n.apply(sheet);
+  }
+
+  // Setup from the phone: the car shows a QR code, the phone sends key, browser, logins and places
+  const host = window.DriveDeck || null;
+  let publicSettings = null;
+
+  function showSettings() {
+    if (!publicSettings) {
+      return;
+    }
+    const key = sheet.querySelector('[data-setting="openrouterKey"]');
+    if (key) {
+      key.textContent = window.i18n.t(publicSettings.openrouterKey ? 'eingerichtet' : 'fehlt');
+    }
+    const voice = sheet.querySelector('[data-setting="ttsModel"]');
+    if (voice) {
+      voice.textContent = publicSettings.ttsModel === 'off' || !publicSettings.openrouterKey
+        ? window.i18n.t('eingebaut')
+        : publicSettings.ttsModel.split('/').pop();
+    }
+  }
+
+  async function openPhoneSetup() {
+    const box = sheet.querySelector('.phone-setup');
+    if (!host || !host.setupStart || !box) {
+      toast(window.i18n.t('Nur im Auto verfügbar'));
+      return;
+    }
+    try {
+      const { url } = await host.setupStart();
+      const code = window.qrcode(0, 'M');
+      code.addData(url);
+      code.make();
+      box.querySelector('.phone-qr').src = code.createDataURL(6, 2);
+      box.querySelector('.phone-url').textContent = url;
+      box.hidden = false;
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  // Home and work from the phone become quick destinations in the navigation
+  async function applyPlaces(s) {
+    const nav = window.core.nav;
+    if (!nav) {
+      return;
+    }
+    let applied = {};
+    try {
+      applied = JSON.parse(localStorage.getItem('placesFromPhone')) || {};
+    } catch (e) {
+      applied = {};
+    }
+    for (const [key, name] of [['home', window.i18n.t('Zuhause')], ['work', window.i18n.t('Arbeit')]]) {
+      const address = (s[key] || '').trim();
+      if (!address || applied[key] === address) {
+        continue;
+      }
+      try {
+        const [hit] = await nav.lookup(address);
+        if (hit) {
+          nav.places.save(name, { title: address, lat: hit.lat, lng: hit.lng });
+          applied[key] = address;
+        }
+      } catch (e) {
+        // offline: tried again with the next settings or start
+      }
+    }
+    store('placesFromPhone', JSON.stringify(applied));
+  }
+
+  if (host && host.settings) {
+    host.settings().then((s) => {
+      publicSettings = s;
+      showSettings();
+      applyPlaces(s);
+    });
+    window.__drivedeck.settingsChanged = (s) => {
+      publicSettings = s;
+      showSettings();
+      applyPlaces(s);
+      const box = sheet.querySelector('.phone-setup');
+      if (box) {
+        box.hidden = true;
+      }
+      if (host.setupStop) {
+        host.setupStop();
+      }
+      toast(window.i18n.t('Einstellungen vom Handy übernommen'));
+    };
   }
 
   // Controls: one page at a time, the last one is opened again
@@ -446,6 +537,10 @@
       const order = window.i18n.langs;
       window.i18n.setLang(order[(order.indexOf(window.i18n.lang) + 1) % order.length]);
       location.reload();
+      return;
+    }
+    if (tile.dataset.action === 'phone-setup') {
+      openPhoneSetup();
       return;
     }
     if (tile.dataset.action === 'history' || tile.dataset.action === 'pair') {

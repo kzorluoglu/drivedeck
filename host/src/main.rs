@@ -14,7 +14,10 @@
 mod apps;
 #[cfg(unix)]
 mod native;
+mod settings;
+mod setup;
 mod system;
+mod tts;
 
 use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf};
@@ -59,6 +62,10 @@ enum Message {
     NativeHide,
     NativeClose { id: String },
     NativeReply { call_id: u64, ok: bool, value: Value },
+    /// QR code setup from the phone, see setup.rs
+    SetupStart { call_id: u64 },
+    SetupStop,
+    Settings { call_id: u64 },
 }
 
 struct Host {
@@ -67,6 +74,9 @@ struct Host {
     catalog_url: String,
     language: Mutex<String>,
     native: Arc<native::Native>,
+    settings: Arc<settings::Settings>,
+    setup: Arc<setup::Setup>,
+    tts: Arc<tts::Tts>,
 }
 
 fn main() -> wry::Result<()> {
@@ -89,12 +99,22 @@ fn main() -> wry::Result<()> {
 
     let kit_dir = find_kit_dir();
     let apps = Arc::new(Apps::new(&data_dir));
+    let settings = Arc::new(settings::Settings::load(&data_dir));
     let native = native::Native::new(
         event_loop.create_proxy(),
         apps.clone(),
+        settings.clone(),
         kit_dir.as_ref().map(|d| d.join("layout.json")),
     );
+    let saved_proxy = event_loop.create_proxy();
+    let setup = setup::Setup::new(settings.clone(), move |public| {
+        let _ = saved_proxy.send_event(UserEvent::Eval(format!("window.__drivedeck.settingsChanged({public})")));
+    });
+    let tts = tts::Tts::new(settings.clone(), &data_dir);
     let host = Host {
+        settings,
+        setup,
+        tts,
         native: native.clone(),
         proxy: event_loop.create_proxy(),
         apps: apps.clone(),
@@ -158,7 +178,7 @@ fn handle(host: &Host, body: &str) {
                 eval(&host.proxy, format!("window.__drivedeck.setState({{ volume: {volume} }})"));
             }
         }
-        Message::Speak { text } => system::speak(&text, &host.language.lock().unwrap()),
+        Message::Speak { text } => host.tts.speak(&text, &host.language.lock().unwrap()),
         Message::SetSpeechLanguage { tag } => {
             // espeak-ng wants the language only ("de"), the UI sends a tag ("de-DE").
             *host.language.lock().unwrap() = tag.split('-').next().unwrap_or("de").to_string();
@@ -191,6 +211,9 @@ fn handle(host: &Host, body: &str) {
         Message::NativeHide => host.native.hide(),
         Message::NativeClose { id } => host.native.close(&id),
         Message::NativeReply { call_id, ok, value } => host.native.reply(call_id, ok, value),
+        Message::SetupStart { call_id } => reply(&host.proxy, call_id, host.setup.start()),
+        Message::SetupStop => host.setup.stop(),
+        Message::Settings { call_id } => reply(&host.proxy, call_id, Ok(host.settings.public())),
     }
 }
 

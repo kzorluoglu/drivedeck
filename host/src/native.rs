@@ -25,6 +25,7 @@ use serde_json::{json, Value};
 use tao::event_loop::EventLoopProxy;
 
 use crate::apps::{AppKind, Apps, Manifest};
+use crate::settings::Settings;
 use crate::UserEvent;
 
 /// Programs that come with the system instead of the store, e.g. the browser. They are trusted and
@@ -73,6 +74,7 @@ struct SdkRequest {
 pub struct Native {
     proxy: EventLoopProxy<UserEvent>,
     apps: Arc<Apps>,
+    settings: Arc<Settings>,
     compositor: Option<Mutex<UnixStream>>,
     layout: Option<PathBuf>,
     runtime_dir: PathBuf,
@@ -84,7 +86,7 @@ pub struct Native {
 }
 
 impl Native {
-    pub fn new(proxy: EventLoopProxy<UserEvent>, apps: Arc<Apps>, layout: Option<PathBuf>) -> Arc<Self> {
+    pub fn new(proxy: EventLoopProxy<UserEvent>, apps: Arc<Apps>, settings: Arc<Settings>, layout: Option<PathBuf>) -> Arc<Self> {
         let compositor = compositor_channel();
         let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
@@ -94,6 +96,7 @@ impl Native {
         let native = Arc::new(Self {
             proxy,
             apps,
+            settings,
             compositor: compositor.as_ref().and_then(|s| s.try_clone().ok()).map(Mutex::new),
             layout,
             runtime_dir,
@@ -226,6 +229,9 @@ impl Native {
             "system.browser" => {
                 let chromium = CHROMIUM.iter().find(|p| Path::new(p).exists()).ok_or("Chromium is not installed")?;
                 let profile = format!("--user-data-dir={}", data_dir.display());
+                let values = self.settings.get();
+                write_bookmarks(&data_dir, &values.bookmarks);
+                let home = if values.browser_home.is_empty() { "https://duckduckgo.com".to_string() } else { values.browser_home.clone() };
                 // Privacy settings come from the managed policy (os/pi/chromium-policies.json).
                 [
                     *chromium,
@@ -238,6 +244,7 @@ impl Native {
                     "--force-dark-mode",
                     "--touch-events=enabled",
                     "--enable-features=TouchpadOverscrollHistoryNavigation",
+                    home.as_str(),
                 ]
                 .iter()
                 .map(|s| s.to_string())
@@ -420,4 +427,36 @@ fn sandbox(
     env.insert("PATH".into(), "/usr/bin:/bin".into());
     add(&["--", &format!("/app/{exec}")]);
     Ok(args)
+}
+
+/// Bookmarks from the phone go into the bookmark bar of the Chromium profile. Only written before
+/// Chromium starts; with no bookmarks from the phone the profile keeps its own.
+fn write_bookmarks(profile: &Path, bookmarks: &[crate::settings::Bookmark]) {
+    if bookmarks.is_empty() {
+        return;
+    }
+    let children: Vec<Value> = bookmarks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| json!({ "type": "url", "id": (10 + i).to_string(), "name": b.name, "url": b.url, "date_added": "0" }))
+        .collect();
+    let folder = |id: &str, name: &str, children: Vec<Value>| {
+        json!({ "type": "folder", "id": id, "name": name, "children": children, "date_added": "0", "date_modified": "0" })
+    };
+    let file = json!({
+        "version": 1,
+        "roots": {
+            "bookmark_bar": folder("1", "Bookmarks bar", children),
+            "other": folder("2", "Other bookmarks", vec![]),
+            "synced": folder("3", "Mobile bookmarks", vec![]),
+        }
+    });
+    let dir = profile.join("Default");
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("Bookmarks"), file.to_string());
+    // show the bar, so the bookmarks are one tap away
+    let prefs = dir.join("Preferences");
+    let mut value: Value = std::fs::read_to_string(&prefs).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({}));
+    value["bookmark_bar"]["show_on_all_tabs"] = json!(true);
+    let _ = std::fs::write(prefs, value.to_string());
 }
