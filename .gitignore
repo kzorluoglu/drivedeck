@@ -1,19 +1,10 @@
-# Gradle and build output
-.gradle/
-build/
-app/build/
-local.properties
-*.apk
+# Rust build output
+target/
 
 # IDE and OS
 .idea/
-*.iml
+.vscode/
 .DS_Store
-
-# model pipeline
-tools/model-pipeline/node_modules/
-*.blend
-*.blend1
 
 # local reference copies
 local/

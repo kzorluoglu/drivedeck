@@ -1,0 +1,27 @@
+# Starts DriveDeck full screen in the cage kiosk compositor on tty1, without a desktop.
+# install.sh replaces @USER@ with the user that owns the session.
+[Unit]
+Description=DriveDeck
+After=systemd-user-sessions.service plymouth-quit-wait.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+User=@USER@
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=DRIVEDECK_FULLSCREEN=1
+Environment=DRIVEDECK_UI=/opt/drivedeck/ui
+Environment=GDK_BACKEND=wayland
+ExecStart=/usr/bin/cage -s -- /opt/drivedeck/drivedeck
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target

@@ -1,4 +1,0 @@
-<resources>
-    <dimen name="navigation_icon_size">28dp</dimen>
-    <integer name="quick_settings_num_columns">4</integer>
-</resources>
