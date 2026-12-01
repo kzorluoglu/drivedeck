@@ -222,6 +222,21 @@
     renderSheet();
   }
 
+  // Cabin temperature, like the bottom bar of a Tesla. Kept here until the climate is on CAN.
+  const TEMP_KEY = 'cabinTemp';
+  let cabinTemp = Number(readStored(TEMP_KEY, '21')) || 21;
+  function showTemp() {
+    $('cabin-temp').textContent = `${cabinTemp.toFixed(1)}°`;
+  }
+  document.querySelectorAll('[data-temp]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      cabinTemp = Math.min(28, Math.max(16, cabinTemp + Number(btn.dataset.temp) * 0.5));
+      store(TEMP_KEY, String(cabinTemp));
+      showTemp();
+    });
+  });
+  showTemp();
+
   // Volume, backed by the real Android media volume
 
   function showVolume() {

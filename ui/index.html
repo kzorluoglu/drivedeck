@@ -89,7 +89,14 @@
       <span class="dock-label">Fahrzeug</span>
     </button>
 
-    <div class="trip">
+    <div class="climate" aria-label="Temperatur">
+      <button class="arrow-btn" data-temp="-1" aria-label="kälter">&#8249;</button>
+      <span id="cabin-temp">21.0°</span>
+      <button class="arrow-btn" data-temp="1" aria-label="wärmer">&#8250;</button>
+    </div>
+
+    <!-- GPS details are not shown in the bar any more, the elements stay for the code that fills them -->
+    <div class="trip" hidden>
       <span><small>Höhe</small><b id="altitude">--</b></span>
       <span><small>Kurs</small><b id="course">--</b></span>
       <span><small>Genauigkeit</small><b id="accuracy">--</b></span>

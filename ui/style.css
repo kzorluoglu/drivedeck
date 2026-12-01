@@ -2506,3 +2506,41 @@ body.dragging-app * {
 #car-panel .speed, #car-panel .car-top {
   pointer-events: none;
 }
+
+/* Bottom bar like a Tesla: car and climate left, apps in the middle, volume right */
+
+#dock {
+  position: relative;
+}
+
+.trip[hidden] {
+  display: none;
+}
+
+.climate {
+  display: flex;
+  align-items: center;
+  gap: 0.6vw;
+  margin-left: 1.6vw;
+  font-size: 3.8vh;
+  font-variant-numeric: tabular-nums;
+}
+
+.climate span {
+  min-width: 7.5vw;
+  text-align: center;
+}
+
+.dock-tray {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+
+/* the assistant keeps its orb, the hint text only shows while talking */
+#dock:not(.as-talking) .as-status,
+#dock:not(.as-talking) .as-caption {
+  display: none;
+}
