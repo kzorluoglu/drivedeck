@@ -27,6 +27,19 @@ use tao::event_loop::EventLoopProxy;
 use crate::apps::{AppKind, Apps, Manifest};
 use crate::UserEvent;
 
+/// Programs that come with the system instead of the store, e.g. the browser. They are trusted and
+/// not put in the bubblewrap sandbox: Chromium has its own sandbox, which does not run inside another.
+/// The compositor still places them in the app area like any app.
+const CHROMIUM: &[&str] = &["/usr/bin/chromium", "/usr/bin/chromium-browser"];
+
+pub fn system_apps() -> Vec<&'static str> {
+    let mut apps = Vec::new();
+    if cfg!(target_os = "linux") && CHROMIUM.iter().any(|p| Path::new(p).exists()) {
+        apps.push("system.browser");
+    }
+    apps
+}
+
 /// How long a native app waits for an answer of the shell.
 const SDK_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -103,13 +116,19 @@ impl Native {
 
     /// Starts the app if needed and shows it in `rect` (physical pixels of the screen).
     pub fn open(self: &Arc<Self>, id: &str, rect: Rect) -> Result<(), String> {
-        let manifest = self.apps.manifest(id).ok_or_else(|| format!("{id} is not installed"))?;
-        if manifest.kind != AppKind::Native {
-            return Err(format!("{id} is not a native app"));
-        }
-        let socket = self.sdk_socket(id)?;
-        if !self.running.lock().unwrap().contains_key(id) {
-            self.launch(&manifest, &socket)?;
+        if id.starts_with("system.") {
+            if !self.running.lock().unwrap().contains_key(id) {
+                self.launch_system(id)?;
+            }
+        } else {
+            let manifest = self.apps.manifest(id).ok_or_else(|| format!("{id} is not installed"))?;
+            if manifest.kind != AppKind::Native {
+                return Err(format!("{id} is not a native app"));
+            }
+            let socket = self.sdk_socket(id)?;
+            if !self.running.lock().unwrap().contains_key(id) {
+                self.launch(&manifest, &socket)?;
+            }
         }
         self.send(json!({
             "cmd": "show",
@@ -198,6 +217,67 @@ impl Native {
                 return;
             }
         });
+        Ok(())
+    }
+
+    fn launch_system(self: &Arc<Self>, id: &str) -> Result<(), String> {
+        let data_dir = self.apps.data_dir(id).ok_or("cannot create the data directory")?;
+        let argv: Vec<String> = match id {
+            "system.browser" => {
+                let chromium = CHROMIUM.iter().find(|p| Path::new(p).exists()).ok_or("Chromium is not installed")?;
+                let profile = format!("--user-data-dir={}", data_dir.display());
+                // Privacy settings come from the managed policy (os/pi/chromium-policies.json).
+                [
+                    *chromium,
+                    "--ozone-platform=wayland",
+                    profile.as_str(),
+                    "--no-first-run",
+                    "--no-default-browser-check",
+                    "--password-store=basic",
+                    "--hide-crash-restore-bubble",
+                    "--force-dark-mode",
+                    "--touch-events=enabled",
+                    "--enable-features=TouchpadOverscrollHistoryNavigation",
+                ]
+                .iter()
+                .map(|s| s.to_string())
+                .collect()
+            }
+            other => return Err(format!("unknown system app {other}")),
+        };
+        let mut env: HashMap<String, String> = HashMap::new();
+        for key in ["HOME", "XDG_RUNTIME_DIR", "LANG", "LANGUAGE", "XCURSOR_SIZE"] {
+            if let Ok(value) = std::env::var(key) {
+                env.insert(key.into(), value);
+            }
+        }
+        // Chromium takes its window buttons from GTK. Only "close" stays: the window cannot be
+        // minimised or maximised in the car, and close ends the app like the frame button does.
+        let config = data_dir.join("config");
+        for gtk in ["gtk-3.0", "gtk-4.0"] {
+            let dir = config.join(gtk);
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(
+                dir.join("settings.ini"),
+                "[Settings]\ngtk-decoration-layout=:close\ngtk-application-prefer-dark-theme=1\n",
+            );
+        }
+        // On Wayland GTK reads the button layout from GSettings, not from settings.ini
+        let keyfile = config.join("glib-2.0/settings");
+        let _ = std::fs::create_dir_all(&keyfile);
+        let _ = std::fs::write(
+            keyfile.join("keyfile"),
+            "[org/gnome/desktop/wm/preferences]\nbutton-layout=':close'\n\n[org/gnome/desktop/interface]\ncolor-scheme='prefer-dark'\n",
+        );
+        env.insert("GSETTINGS_BACKEND".into(), "keyfile".into());
+        env.insert("XDG_CONFIG_HOME".into(), config.display().to_string());
+        if self.compositor.is_some() {
+            self.running.lock().unwrap().insert(id.to_string(), None);
+            self.send(json!({ "cmd": "launch", "app": id, "argv": argv, "env": env }));
+            return Ok(());
+        }
+        let child = Command::new(&argv[0]).args(&argv[1..]).spawn().map_err(|e| format!("cannot start {}: {e}", argv[0]))?;
+        self.running.lock().unwrap().insert(id.to_string(), Some(child));
         Ok(())
     }
 

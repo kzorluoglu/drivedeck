@@ -45,6 +45,8 @@
     platform: '__PLATFORM__',
     /** True when the shell runs in the DriveDeck compositor and native apps get the app area. */
     compositor: __COMPOSITOR__,
+    /** Programs that come with the system, e.g. "system.browser" when Chromium is installed. */
+    systemApps: __SYSTEM_APPS__,
     catalog: () => request('catalog'),
     installedApps: () => request('installedApps'),
     installApp: (entry) => {

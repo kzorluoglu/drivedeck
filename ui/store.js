@@ -47,6 +47,9 @@
     const sx = window.innerWidth / layout.screen.width;
     const sy = window.innerHeight / layout.screen.height;
     const margin = sizeClass.frame ? layout.appWindow.margin : 0;
+    // "titleBar": false in the manifest: the app draws its own top bar (tabs, close button), the shell
+    // leaves out its header so there are not two bars on top of each other
+    const header = sizeClass.frame && manifest.titleBar !== false;
     let { x, width } = zone;
     if (sizeClass.fraction) {
       const w = zone.width * sizeClass.fraction;
@@ -63,13 +66,13 @@
       borderRadius: sizeClass.frame ? `${layout.appWindow.radius * sy}px` : '0',
       zIndex: sizeClass.frame ? '' : '900',
     });
-    const header = win.querySelector('header');
-    header.style.height = `${layout.appWindow.headerHeight * sy}px`;
-    header.hidden = !sizeClass.frame;
+    const headerEl = win.querySelector('header');
+    headerEl.style.height = `${layout.appWindow.headerHeight * sy}px`;
+    headerEl.hidden = !header;
     return () => {
       win.removeAttribute('style');
-      header.removeAttribute('style');
-      header.hidden = false;
+      headerEl.removeAttribute('style');
+      headerEl.hidden = false;
     };
   }
 
@@ -496,6 +499,22 @@
     return () => {
       alive = false;
     };
+  }
+
+  // Chromium as the browser: it runs as a native window in the app area. Without compositor (or
+  // without Chromium) the old browser app stays.
+  if (host && host.compositor && (host.systemApps || []).includes('system.browser')) {
+    window.WebApps.register({
+      id: 'browser',
+      label: 'Chromium',
+      color: '#2563eb',
+      parkedOnly: true,
+      icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+      mount(el) {
+        const manifest = { id: 'system.browser', name: 'Chromium', type: 'native', sizeClasses: ['regular'], titleBar: false };
+        return mountNative(el, manifest, applySizeClass(manifest));
+      },
+    });
   }
 
   window.WebApps.register({

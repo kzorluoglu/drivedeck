@@ -105,7 +105,8 @@ fn main() -> wry::Result<()> {
     let bridge = include_str!("bridge.js")
         .replace("__VERSION__", env!("CARGO_PKG_VERSION"))
         .replace("__COMPOSITOR__", if native.has_compositor() { "true" } else { "false" })
-        .replace("__PLATFORM__", &format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH));
+        .replace("__PLATFORM__", &format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH))
+        .replace("__SYSTEM_APPS__", &json!(native::system_apps()).to_string());
     let kit_for_apps = kit_dir.clone();
     // Development only: extra script that runs before the page, e.g. to skip the intro.
     let dev_script = std::env::var("DRIVEDECK_INIT_JS").unwrap_or_default();

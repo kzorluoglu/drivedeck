@@ -242,6 +242,9 @@ impl DriveDeck {
         let active = self.visible.as_deref() == Some(id);
         toplevel.with_pending_state(|s| {
             s.size = Some(app.rect.size);
+            // Apps cannot minimise, maximise, go fullscreen or open a window menu. Toolkits that read
+            // this (Chromium, GTK 4) leave those buttons out, so only their close button remains.
+            s.capabilities.replace([]);
             // Tiled on all sides: no shadows, no rounded corners, no resize handles in client decorations.
             s.states.set(xdg_toplevel::State::TiledLeft);
             s.states.set(xdg_toplevel::State::TiledRight);

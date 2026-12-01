@@ -63,6 +63,9 @@ An app lists the size classes it supports in `drivedeck.json`, the first one is 
 | `split`   | right half, the map stays visible on the left | apps you use while navigating       |
 | `full`    | the whole screen, no frame, no dock          | video, games; only while parked      |
 
+An app that draws its own top bar with a close button (a browser with tabs, for example) sets
+`"titleBar": false`, then the shell leaves out its header and the app gets that space too.
+
 Design for the size you get, not for a fixed number: the area depends on the screen and on the
 layout. The minimum is `app.minWidth` × `app.minHeight` (640×360).
 
