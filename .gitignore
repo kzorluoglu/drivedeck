@@ -8,3 +8,4 @@ target/
 
 # local reference copies
 local/
+examples/native-hello/native-hello

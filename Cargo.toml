@@ -1,5 +1,7 @@
 [workspace]
-members = ["host"]
+members = ["host", "compositor", "kit/rust", "examples/native-hello"]
+# kit and examples pull in iced, build them with -p
+default-members = ["host", "compositor"]
 resolver = "2"
 
 [profile.release]

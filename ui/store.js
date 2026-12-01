@@ -2,8 +2,10 @@
 // App Store and runtime for installed apps.
 //
 // The catalog (index.json, built from GitHub repos with the topic "drivedeck-app") comes from the
-// host. Installed apps run in an iframe under their own origin ddapp://<id>/ and talk to the shell
-// through the SDK (host/src/sdk.js) with postMessage. This file checks their permissions.
+// host. Web apps run in an iframe under their own origin ddapp://<id>/ and talk to the shell through
+// the SDK (host/src/sdk.js) with postMessage. Native apps are Linux programs, the compositor shows
+// them in the rectangle of the app window, their SDK calls arrive through the host. This file checks
+// the permissions of both and sizes the app window after kit/layout.json.
 (function () {
   'use strict';
 
@@ -22,6 +24,61 @@
   let installed = [];
   let catalog = null;
   let openFrame = null;
+  let openNative = null;
+  let layout = null;
+
+  fetch('kit/layout.json')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      layout = data;
+    })
+    .catch(() => {});
+
+  // Size classes (kit/layout.json): where the app window sits. Coordinates in the layout are for the
+  // reference screen and scaled to the real one.
+  function applySizeClass(manifest) {
+    const win = document.getElementById('app-window');
+    const name = (manifest.sizeClasses || [])[0] || (layout && layout.app.defaultSizeClass) || 'regular';
+    const sizeClass = layout && layout.sizeClasses[name];
+    if (!sizeClass) {
+      return () => {};
+    }
+    const zone = layout.zones[sizeClass.zone] || layout.zones.screen;
+    const sx = window.innerWidth / layout.screen.width;
+    const sy = window.innerHeight / layout.screen.height;
+    const margin = sizeClass.frame ? layout.appWindow.margin : 0;
+    let { x, width } = zone;
+    if (sizeClass.fraction) {
+      const w = zone.width * sizeClass.fraction;
+      x = sizeClass.align === 'end' ? zone.x + zone.width - w : zone.x;
+      width = w;
+    }
+    Object.assign(win.style, {
+      position: 'fixed',
+      inset: 'auto',
+      left: `${(x + margin) * sx}px`,
+      top: `${(zone.y + margin) * sy}px`,
+      width: `${(width - 2 * margin) * sx}px`,
+      height: `${(zone.height - 2 * margin) * sy}px`,
+      borderRadius: sizeClass.frame ? `${layout.appWindow.radius * sy}px` : '0',
+      zIndex: sizeClass.frame ? '' : '900',
+    });
+    const header = win.querySelector('header');
+    header.style.height = `${layout.appWindow.headerHeight * sy}px`;
+    header.hidden = !sizeClass.frame;
+    return () => {
+      win.removeAttribute('style');
+      header.removeAttribute('style');
+      header.hidden = false;
+    };
+  }
+
+  /** The app body in screen pixels, that is where the compositor draws the native app. */
+  function screenRect(el) {
+    const r = el.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    return { x: r.left * dpr, y: r.top * dpr, width: r.width * dpr, height: r.height * dpr };
+  }
 
   // Installed apps
 
@@ -40,6 +97,10 @@
       parkedOnly: Boolean(manifest.parkedOnly),
       manifest,
       mount(el) {
+        const resetSize = applySizeClass(manifest);
+        if (manifest.type === 'native') {
+          return mountNative(el, manifest, resetSize);
+        }
         const frame = document.createElement('iframe');
         frame.className = 'ext-frame';
         frame.src = `ddapp://${manifest.id}/${manifest.entry || 'index.html'}`;
@@ -50,9 +111,38 @@
         openFrame = { frame, manifest };
         return () => {
           openFrame = null;
+          resetSize();
         };
       },
     });
+  }
+
+  function mountNative(el, manifest, resetSize) {
+    const placeholder = el.appendChild(document.createElement('div'));
+    placeholder.className = 'native-slot';
+    placeholder.textContent = t('{0} wird gestartet ...', manifest.name);
+    if (!host || !host.compositor) {
+      placeholder.textContent = t('Native Apps laufen nur im DriveDeck-Compositor, hier startet {0} als eigenes Fenster.', manifest.name);
+    }
+    openNative = { manifest };
+    const show = () => {
+      if (openNative && openNative.manifest === manifest) {
+        host.nativeOpen(manifest.id, screenRect(el)).catch((e) => {
+          toast(t('{0} startet nicht: {1}', manifest.name, e.message));
+          window.WebApps.close();
+        });
+      }
+    };
+    // after the size class is applied and laid out
+    requestAnimationFrame(show);
+    const observer = new ResizeObserver(show);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      openNative = null;
+      host.nativeClose(manifest.id);
+      resetSize();
+    };
   }
 
   async function loadInstalled() {
@@ -96,6 +186,7 @@
       const p = marker.getLatLng();
       return { lat: p.lat, lng: p.lng };
     },
+    driving: () => ({ moving: Boolean(state.driveLock) && (state.speed || 0) > 5 }),
     language: () => (typeof window.i18n.lang === 'function' ? window.i18n.lang() : window.i18n.lang),
     close: () => window.WebApps.close(),
   };
@@ -104,6 +195,40 @@
     if (!(manifest.permissions || []).includes(permission)) {
       throw new Error(`permission "${permission}" missing in drivedeck.json`);
     }
+  }
+
+  if (host) {
+    // SDK calls of native apps, the host already checked the permission, this checks again.
+    window.__drivedeck.nativeCall = async (appId, callId, method, args) => {
+      const manifest = installed.find((m) => m.id === appId);
+      const handler = handlers[method];
+      try {
+        if (!manifest || !handler) {
+          throw new Error(`unknown app or method ${method}`);
+        }
+        host.nativeReply(callId, true, await handler(manifest, args || {}));
+      } catch (e) {
+        host.nativeReply(callId, false, e.message);
+      }
+    };
+
+    window.__drivedeck.compositorEvent = (event) => {
+      const current = openNative && openNative.manifest;
+      if (event.event === 'exited' && current && current.id === event.app) {
+        openNative = null;
+        window.WebApps.close();
+        if (event.code !== 0) {
+          toast(t('{0} wurde beendet', current.name));
+        }
+      } else if (event.event === 'mapped' && current && current.id === event.app) {
+        const slot = document.querySelector('.native-slot');
+        if (slot) {
+          slot.textContent = '';
+        }
+      } else if (event.event === 'key' && event.key === 'home') {
+        window.WebApps.close();
+      }
+    };
   }
 
   window.addEventListener('message', async (event) => {
@@ -240,7 +365,7 @@
       entries.forEach((entry) => {
         const card = el('button', 'store-card');
         const text = el('div', 'store-card-text');
-        text.append(el('b', '', entry.name), el('small', '', entry.author ? `${entry.author} · ★ ${entry.stars || 0}` : `v${entry.version}`));
+        text.append(el('b', '', entry.name), el('small', '', [entry.author ? `${entry.author} · ★ ${entry.stars || 0}` : `v${entry.version}`, entry.type === 'native' ? 'Native' : ''].filter(Boolean).join(' · ')));
         text.appendChild(el('p', '', entry.description || ''));
         card.append(iconNode(entry), text);
         card.addEventListener('click', () => renderDetail(entry));
@@ -261,7 +386,7 @@
       back.addEventListener('click', render);
       const head = el('div', 'store-head');
       const title = el('div');
-      title.append(el('h2', '', entry.name), el('small', '', [entry.author, entry.version && `v${entry.version}`, entry.stars !== undefined && `★ ${entry.stars}`].filter(Boolean).join(' · ')));
+      title.append(el('h2', '', entry.name), el('small', '', [entry.author, entry.version && `v${entry.version}`, entry.stars !== undefined && `★ ${entry.stars}`, entry.type === 'native' && 'Native'].filter(Boolean).join(' · ')));
       head.append(iconNode(entry), title);
       main.append(back, head, el('p', 'store-desc', entry.description || ''));
 
@@ -297,7 +422,11 @@
         actions.appendChild(b);
         return b;
       };
-      if (status !== 'current' && entry.download) {
+      const available = entry.type === 'native' ? Boolean((entry.downloads || {})[host.platform]) : Boolean(entry.download);
+      if (status !== 'current' && entry.type === 'native' && !available && !entry.local) {
+        actions.appendChild(el('p', 'store-perms', t('Keine Version für dieses Gerät ({0})', host.platform)));
+      }
+      if (status !== 'current' && available) {
         const b = button(status === 'outdated' ? t('Aktualisieren') : t('Installieren'), 'primary', async () => {
           b.disabled = true;
           b.textContent = t('Wird installiert ...');

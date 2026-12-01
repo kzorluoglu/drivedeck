@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "screen": { "width": 1920, "height": 720 },
+
+  "zones": {
+    "screen": { "x": 0, "y": 0, "width": 1920, "height": 720 },
+    "main": { "x": 0, "y": 0, "width": 1920, "height": 626 },
+    "dock": { "x": 0, "y": 626, "width": 1920, "height": 94 }
+  },
+
+  "appWindow": {
+    "margin": 14,
+    "headerHeight": 64,
+    "radius": 17
+  },
+
+  "sizeClasses": {
+    "regular": { "zone": "main", "frame": true },
+    "split": { "zone": "main", "frame": true, "fraction": 0.5, "align": "end" },
+    "full": { "zone": "screen", "frame": false, "parkedOnly": true }
+  },
+
+  "app": {
+    "minWidth": 640,
+    "minHeight": 360,
+    "defaultSizeClass": "regular"
+  },
+
+  "tokens": {
+    "color": {
+      "background": "#0f1012",
+      "surface": "#18191c",
+      "surfaceRaised": "#1c1d21",
+      "text": "#f2f2f4",
+      "textMuted": "#8b8c94",
+      "accent": "#3e6ae1",
+      "danger": "#e5484d",
+      "success": "#0f9d76",
+      "focus": "#ffffff"
+    },
+    "font": {
+      "family": "Inter, 'Noto Sans', system-ui, sans-serif",
+      "title": 34,
+      "body": 26,
+      "caption": 22
+    },
+    "space": { "xs": 6, "s": 12, "m": 20, "l": 32, "xl": 48 },
+    "radius": { "s": 10, "m": 17, "pill": 999 },
+    "controlHeight": 72
+  },
+
+  "rules": {
+    "minTouchTarget": 64,
+    "minFontSize": 22,
+    "whileDriving": {
+      "maxListItems": 6,
+      "textInput": false,
+      "video": false
+    }
+  }
+}

@@ -3,35 +3,59 @@
 <head>
   <meta charset="utf-8">
   <title>Hello</title>
-  <style>
-    body { margin: 0; height: 100vh; display: grid; place-items: center; background: #0f1012; color: #fff;
-      font: 3vh system-ui, sans-serif; }
-    .speed { font-size: 18vh; font-weight: 200; line-height: 1; }
-    button { margin: 1vh; padding: 1.4vh 2.4vw; border: 0; border-radius: 99px; background: #0f9d76; color: #fff;
-      font: inherit; }
-    small { color: #8b8f98; }
-  </style>
+  <link rel="stylesheet" href="/drivedeck-kit.css">
+  <script src="/drivedeck-sdk.js"></script>
+  <script src="/drivedeck-kit.js"></script>
 </head>
 <body>
-  <main style="text-align: center">
-    <div class="speed" id="speed">0</div>
-    <small>km/h · <span id="lang"></span></small>
-    <div>
-      <button id="speak">Vorlesen</button>
-      <button id="toast">Toast</button>
-      <button id="close">Schließen</button>
-    </div>
-  </main>
-  <script src="/drivedeck-sdk.js"></script>
+  <dd-app title="Hello">
+    <dd-page id="home">
+      <dd-tabs id="tabs">
+        <button value="overview" aria-selected="true">Übersicht</button>
+        <button value="settings">Einstellungen</button>
+      </dd-tabs>
+
+      <section id="overview">
+        <dd-list title="Fahrzeug">
+          <dd-row id="speed" title="Geschwindigkeit" detail="0 km/h"></dd-row>
+          <dd-row id="lang" title="Sprache" detail=""></dd-row>
+          <dd-row title="Über diese App" to="about"></dd-row>
+        </dd-list>
+        <div class="dd-buttons">
+          <button class="dd-button primary" id="speak">Vorlesen</button>
+          <button class="dd-button" id="toast">Toast</button>
+          <button class="dd-button danger" id="close">Schließen</button>
+        </div>
+        <dd-empty dd-parked-only title="Nur im Stand" text="Dieser Bereich verschwindet während der Fahrt."></dd-empty>
+      </section>
+
+      <section id="settings" hidden>
+        <dd-list>
+          <dd-toggle title="Warnungen"></dd-toggle>
+          <dd-slider title="Lautstärke" min="0" max="100" value="40"></dd-slider>
+        </dd-list>
+      </section>
+    </dd-page>
+
+    <dd-page id="about" title="Über Hello">
+      <dd-empty title="Hello" text="Beispiel einer Web-App mit dem DriveDeck Kit."></dd-empty>
+    </dd-page>
+  </dd-app>
+
   <script>
     const $ = (id) => document.getElementById(id);
+    const detail = (id, text) => $(id).querySelector('.dd-row-detail').textContent = text;
 
-    drivedeck.language().then((lang) => { $('lang').textContent = lang; });
+    drivedeck.language().then((lang) => detail('lang', lang));
     setInterval(async () => {
       const car = await drivedeck.vehicle();
-      $('speed').textContent = car.speed;
+      detail('speed', `${car.speed} km/h`);
     }, 500);
 
+    $('tabs').addEventListener('change', (e) => {
+      $('overview').hidden = e.detail.value !== 'overview';
+      $('settings').hidden = e.detail.value !== 'settings';
+    });
     $('speak').onclick = () => drivedeck.speak('Hallo von DriveDeck');
     $('toast').onclick = () => drivedeck.toast('Hallo aus der Hello-App');
     $('close').onclick = () => drivedeck.close();

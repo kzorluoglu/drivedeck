@@ -2138,3 +2138,15 @@ svg {
   border-radius: 8px;
   background: #fff;
 }
+
+/* Native apps: the compositor draws the app over this slot, it only shows while the app starts */
+.native-slot {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 4vh 4vw;
+  text-align: center;
+  color: var(--muted);
+  font-size: 2.6vh;
+}

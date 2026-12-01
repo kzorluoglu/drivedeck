@@ -35,11 +35,34 @@
   };
 
   // System services of the new Linux host, used by the store and the app runtime.
+  // Set by store.js: events of the compositor and SDK calls of native apps.
+  window.__drivedeck.compositorEvent = () => {};
+  window.__drivedeck.nativeCall = (appId, callId) =>
+    send('nativeReply', { callId, ok: false, value: 'shell not ready' });
+
   window.DriveDeck = {
+    /** "linux-aarch64", "macos-aarch64", ... picks the download of native apps in the catalog. */
+    platform: '__PLATFORM__',
+    /** True when the shell runs in the DriveDeck compositor and native apps get the app area. */
+    compositor: __COMPOSITOR__,
     catalog: () => request('catalog'),
     installedApps: () => request('installedApps'),
-    installApp: (entry) => request('installApp', { id: entry.id, url: entry.download, sha256: entry.sha256 || null }),
+    installApp: (entry) => {
+      const download =
+        entry.type === 'native'
+          ? (entry.downloads || {})[window.DriveDeck.platform]
+          : { url: entry.download, sha256: entry.sha256 };
+      if (!download || !download.url) {
+        return Promise.reject(new Error(entry.type === 'native' ? `no build for ${window.DriveDeck.platform}` : 'no download'));
+      }
+      return request('installApp', { id: entry.id, url: download.url, sha256: download.sha256 || null });
+    },
     removeApp: (id) => request('removeApp', { id }),
+    /** rect in screen pixels, where the native app is shown. */
+    nativeOpen: (id, rect) => request('nativeOpen', { id, rect }),
+    nativeHide: () => send('nativeHide'),
+    nativeClose: (id) => send('nativeClose', { id }),
+    nativeReply: (callId, ok, value) => send('nativeReply', { callId, ok, value: value === undefined ? null : value }),
   };
 
   // Page errors end up in the terminal of the host, there is no other console on the car.

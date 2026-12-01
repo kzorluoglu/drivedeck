@@ -1,0 +1,19 @@
+[package]
+name = "drivedeck-kit"
+version = "0.1.0"
+edition = "2021"
+description = "DriveDeck Kit for native apps: layout tokens, components and the car SDK, on iced"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = []
+# GPU rendering (Pi 5, desktop). Without it iced draws in software (tiny-skia), which works everywhere.
+gpu = ["iced/wgpu"]
+
+[dependencies]
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "wayland", "x11", "smol", "crisp", "web-colors", "thread-pool"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

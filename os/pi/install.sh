@@ -1,6 +1,6 @@
 #!/bin/bash
 # Turns a fresh Raspberry Pi OS Lite (64 bit, Bookworm or newer) into a DriveDeck system: builds the
-# host, installs it to /opt/drivedeck and starts it full screen on boot in the cage kiosk compositor.
+# compositor and the host, installs them to /opt/drivedeck and starts DriveDeck on boot on tty1.
 #
 #   git clone <repo> && cd drivedeck && sudo os/pi/install.sh
 #
@@ -19,8 +19,10 @@ TARGET=/opt/drivedeck
 echo "==> System packages"
 apt-get update
 apt-get install -y --no-install-recommends \
-  cage build-essential pkg-config curl \
+  build-essential pkg-config curl \
   libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+  libudev-dev libinput-dev libseat-dev libgbm-dev libxkbcommon-dev libegl-dev libgles-dev libdrm-dev \
+  libwayland-dev libfontconfig-dev bubblewrap \
   pipewire wireplumber espeak-ng fonts-noto-core
 
 echo "==> Rust toolchain for $SUDO_USER"
@@ -34,8 +36,11 @@ sudo -u "$SUDO_USER" bash -lc "cd '$REPO' && cargo build --release"
 echo "==> Install to $TARGET"
 mkdir -p "$TARGET"
 install -m 755 "$REPO/target/release/drivedeck" "$TARGET/drivedeck"
-rm -rf "$TARGET/ui"
+install -m 755 "$REPO/target/release/drivedeck-compositor" "$TARGET/drivedeck-compositor"
+rm -rf "$TARGET/ui" "$TARGET/kit"
 cp -r "$REPO/ui" "$TARGET/ui"
+mkdir -p "$TARGET/kit"
+cp -r "$REPO/kit/layout.json" "$REPO/kit/web" "$TARGET/kit/"
 
 echo "==> Autostart on tty1"
 sed "s/@USER@/$SUDO_USER/" "$REPO/os/pi/drivedeck.service" > /etc/systemd/system/drivedeck.service

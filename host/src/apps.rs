@@ -1,8 +1,10 @@
 //! Installed apps and the app catalog.
 //!
-//! An app is a zip with `drivedeck.json` (the manifest) and its web files at the root. It is unpacked
-//! to `<data>/apps/<id>/` and served under its own origin `ddapp://<id>/`, so apps cannot read each
-//! other's storage or the shell's. The catalog is a JSON index (see `registry/`) that the store shows.
+//! An app is a zip with `drivedeck.json` (the manifest) at the root. It is unpacked to
+//! `<data>/apps/<id>/`. Web apps (`"type": "web"`, the default) are served under their own origin
+//! `ddapp://<id>/`, so apps cannot read each other's storage or the shell's. Native apps
+//! (`"type": "native"`) bring a Linux binary (`exec`) that the compositor shows in the app area, see
+//! `native.rs`. The catalog is a JSON index (see `registry/`) that the store shows.
 
 use std::fs;
 use std::io::{Cursor, Read};
@@ -33,6 +35,22 @@ pub struct Manifest {
     /// Like games and video in a Tesla: only usable while parked.
     #[serde(default, rename = "parkedOnly")]
     pub parked_only: bool,
+    #[serde(default, rename = "type")]
+    pub kind: AppKind,
+    /// Native apps: path of the binary inside the app directory.
+    #[serde(default)]
+    pub exec: Option<String>,
+    /// Size classes from `kit/layout.json` the app supports, the first one is used to open it.
+    #[serde(default, rename = "sizeClasses")]
+    pub size_classes: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum AppKind {
+    #[default]
+    Web,
+    Native,
 }
 
 fn default_entry() -> String {
@@ -83,8 +101,17 @@ impl Apps {
             if manifest.id != expected_id {
                 return Err(format!("the zip contains app {}, expected {expected_id}", manifest.id));
             }
-            if !staging.join(&manifest.entry).is_file() {
-                return Err(format!("entry file {} missing", manifest.entry));
+            match manifest.kind {
+                AppKind::Web if !staging.join(&manifest.entry).is_file() => {
+                    return Err(format!("entry file {} missing", manifest.entry));
+                }
+                AppKind::Native => {
+                    let exec = manifest.exec.as_deref().ok_or("native app without exec")?;
+                    if !safe_relative(exec) || !staging.join(exec).is_file() {
+                        return Err(format!("binary {exec} missing"));
+                    }
+                }
+                AppKind::Web => {}
             }
             Ok(manifest)
         });
@@ -111,14 +138,24 @@ impl Apps {
 
     /// File of an installed app for the `ddapp://` protocol, None for unknown apps or bad paths.
     pub fn file(&self, id: &str, path: &str) -> Option<PathBuf> {
-        if !valid_id(id) {
+        if !valid_id(id) || !safe_relative(path) {
             return None;
         }
-        let relative = Path::new(path);
-        if relative.components().any(|c| !matches!(c, Component::Normal(_))) {
-            return None;
-        }
-        Some(self.dir.join(id).join(relative)).filter(|p| p.is_file())
+        Some(self.dir.join(id).join(path)).filter(|p| p.is_file())
+    }
+
+    pub fn manifest(&self, id: &str) -> Option<Manifest> {
+        valid_id(id).then(|| read_manifest(&self.dir.join(id)).ok()).flatten()
+    }
+
+    pub fn app_dir(&self, id: &str) -> Option<PathBuf> {
+        valid_id(id).then(|| self.dir.join(id)).filter(|d| d.is_dir())
+    }
+
+    /// Private, writable directory of an app, kept when the app is updated.
+    pub fn data_dir(&self, id: &str) -> Option<PathBuf> {
+        let dir = self.dir.parent()?.join("app-data").join(id);
+        (valid_id(id) && fs::create_dir_all(&dir).is_ok()).then_some(dir)
     }
 
     /// Fetches the catalog and keeps a copy, so the store still works offline.
@@ -133,6 +170,12 @@ impl Apps {
             Err(err) => fs::read_to_string(&cache).map_err(|_| err),
         }
     }
+}
+
+/// A relative path that stays inside its directory.
+pub fn safe_relative(path: &str) -> bool {
+    let path = Path::new(path);
+    !path.as_os_str().is_empty() && path.components().all(|c| matches!(c, Component::Normal(_)))
 }
 
 /// Ids look like reverse domain names or simple slugs: lowercase letters, digits, dots and dashes.
@@ -169,6 +212,12 @@ fn unpack(bytes: &[u8], target: &Path) -> Result<(), String> {
         let mut data = Vec::new();
         entry.read_to_end(&mut data).map_err(|e| e.to_string())?;
         fs::write(&path, data).map_err(|e| e.to_string())?;
+        // Binaries of native apps keep their execute bit, nothing else (no setuid, no group write).
+        #[cfg(unix)]
+        if entry.unix_mode().is_some_and(|m| m & 0o111 != 0) {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }
@@ -257,6 +306,20 @@ mod tests {
         fs::write(&file, &zip).unwrap();
         apps.install(&format!("file://{}", file.display()), None, "demo.hello").unwrap();
         assert!(!dir.join("evil.txt").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn native_app_needs_its_binary() {
+        let dir = temp_dir("native");
+        let apps = Apps::new(&dir);
+        let manifest = r#"{"id":"demo.native","name":"N","version":"1","type":"native","exec":"bin/app"}"#;
+        let file = dir.join("app.zip");
+        fs::write(&file, zip_with(&[(MANIFEST, manifest)])).unwrap();
+        let url = format!("file://{}", file.display());
+        assert!(apps.install(&url, None, "demo.native").unwrap_err().contains("bin/app"));
+        fs::write(&file, zip_with(&[(MANIFEST, manifest), ("bin/app", "#!/bin/sh")])).unwrap();
+        assert_eq!(apps.install(&url, None, "demo.native").unwrap().kind, AppKind::Native);
         let _ = fs::remove_dir_all(&dir);
     }
 

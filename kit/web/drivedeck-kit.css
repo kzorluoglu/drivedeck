@@ -1,0 +1,309 @@
+/* DriveDeck Kit for web apps, served to every app as /drivedeck-kit.css.
+ *
+ * The values below are the defaults, drivedeck-kit.js replaces them with the tokens of the car's
+ * kit/layout.json, so an app looks right on every DriveDeck without changes. Sizes are pixels of the
+ * reference screen (1920x720); the app window is already scaled by the system.
+ */
+:root {
+  --dd-background: #0f1012;
+  --dd-surface: #18191c;
+  --dd-surface-raised: #1c1d21;
+  --dd-text: #f2f2f4;
+  --dd-text-muted: #8b8c94;
+  --dd-accent: #3e6ae1;
+  --dd-danger: #e5484d;
+  --dd-success: #0f9d76;
+  --dd-focus: #ffffff;
+  --dd-font: Inter, 'Noto Sans', system-ui, sans-serif;
+  --dd-font-title: 34px;
+  --dd-font-body: 26px;
+  --dd-font-caption: 22px;
+  --dd-space-xs: 6px;
+  --dd-space-s: 12px;
+  --dd-space-m: 20px;
+  --dd-space-l: 32px;
+  --dd-space-xl: 48px;
+  --dd-radius-s: 10px;
+  --dd-radius-m: 17px;
+  --dd-control-height: 72px;
+  --dd-min-touch: 64px;
+  color-scheme: dark;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--dd-background);
+  color: var(--dd-text);
+  font: var(--dd-font-body) / 1.3 var(--dd-font);
+  -webkit-user-select: none;
+  user-select: none;
+  overflow: hidden;
+}
+
+/* Knob and keyboard focus must always be visible, it is the only way to see where the knob is. */
+:focus-visible {
+  outline: 4px solid var(--dd-focus);
+  outline-offset: 2px;
+}
+
+/* App frame: one header, pages below. Only the top page of the stack is shown. */
+dd-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.dd-header {
+  display: flex;
+  align-items: center;
+  gap: var(--dd-space-m);
+  min-height: calc(var(--dd-control-height) + var(--dd-space-s));
+  padding: 0 var(--dd-space-l);
+  flex: none;
+}
+
+.dd-header h1 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--dd-font-title);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dd-back {
+  min-width: var(--dd-min-touch);
+  min-height: var(--dd-min-touch);
+  border: 0;
+  border-radius: var(--dd-radius-m);
+  background: var(--dd-surface);
+  color: var(--dd-text);
+  font: inherit;
+  font-size: var(--dd-font-title);
+}
+
+.dd-back[hidden] {
+  display: none;
+}
+
+dd-page {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--dd-space-l) var(--dd-space-l);
+}
+
+dd-page[active] {
+  display: block;
+}
+
+/* Lists: rows are buttons, big enough for a finger and for the knob. */
+dd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 var(--dd-space-l);
+  border-radius: var(--dd-radius-m);
+  overflow: hidden;
+}
+
+dd-list[title]::before {
+  content: attr(title);
+  display: block;
+  padding: var(--dd-space-s) var(--dd-space-m);
+  color: var(--dd-text-muted);
+  font-size: var(--dd-font-caption);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dd-row {
+  display: flex;
+  align-items: center;
+  gap: var(--dd-space-m);
+  width: 100%;
+  min-height: var(--dd-control-height);
+  padding: var(--dd-space-s) var(--dd-space-m);
+  border: 0;
+  background: var(--dd-surface);
+  color: var(--dd-text);
+  font: inherit;
+  text-align: left;
+}
+
+button.dd-row:active {
+  background: var(--dd-surface-raised);
+}
+
+.dd-row-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--dd-radius-s);
+  background: var(--dd-accent);
+}
+
+.dd-row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.dd-row-text small {
+  display: block;
+  color: var(--dd-text-muted);
+  font-size: var(--dd-font-caption);
+}
+
+.dd-row-detail {
+  color: var(--dd-text-muted);
+}
+
+.dd-row-chevron::after {
+  content: '›';
+  color: var(--dd-text-muted);
+  font-size: var(--dd-font-title);
+}
+
+/* Buttons */
+.dd-button {
+  min-height: var(--dd-control-height);
+  min-width: var(--dd-min-touch);
+  padding: 0 var(--dd-space-l);
+  border: 0;
+  border-radius: 999px;
+  background: var(--dd-surface-raised);
+  color: var(--dd-text);
+  font: inherit;
+  font-weight: 500;
+}
+
+.dd-button.primary {
+  background: var(--dd-accent);
+}
+
+.dd-button.danger {
+  background: var(--dd-danger);
+}
+
+.dd-button:disabled {
+  opacity: 0.4;
+}
+
+.dd-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dd-space-m);
+}
+
+/* Toggle and slider rows */
+.dd-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 84px;
+  height: 48px;
+  flex: none;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--dd-surface-raised);
+  position: relative;
+  transition: background 0.15s;
+}
+
+.dd-switch::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--dd-text);
+  transition: transform 0.15s;
+}
+
+.dd-switch:checked {
+  background: var(--dd-success);
+}
+
+.dd-switch:checked::after {
+  transform: translateX(36px);
+}
+
+.dd-range {
+  flex: 1;
+  height: var(--dd-min-touch);
+  accent-color: var(--dd-accent);
+}
+
+/* Segmented tabs */
+dd-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: var(--dd-space-l);
+  border-radius: 999px;
+  background: var(--dd-surface);
+}
+
+dd-tabs > button {
+  min-height: calc(var(--dd-control-height) - 8px);
+  padding: 0 var(--dd-space-l);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dd-text-muted);
+  font: inherit;
+}
+
+dd-tabs > button[aria-selected='true'] {
+  background: var(--dd-surface-raised);
+  color: var(--dd-text);
+}
+
+/* Empty state */
+dd-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--dd-space-s);
+  height: 100%;
+  min-height: 300px;
+  color: var(--dd-text-muted);
+  text-align: center;
+}
+
+dd-empty b {
+  color: var(--dd-text);
+  font-size: var(--dd-font-title);
+}
+
+/* Driving rules (kit/layout.json "rules.whileDriving"), switched on by drivedeck-kit.js */
+html.dd-driving [dd-parked-only] {
+  display: none !important;
+}
+
+html.dd-driving .dd-no-input input:not([type='checkbox']):not([type='range']),
+html.dd-driving .dd-no-input textarea {
+  pointer-events: none;
+  opacity: 0.4;
+}
+
+.dd-driving-note {
+  display: none;
+  padding: var(--dd-space-m);
+  color: var(--dd-text-muted);
+  font-size: var(--dd-font-caption);
+}
+
+html.dd-driving .dd-driving-note {
+  display: block;
+}

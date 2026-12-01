@@ -42,6 +42,8 @@
     vehicle: () => call('vehicle'),
     /** {lat, lng} or null without a GPS fix. Permission "location". */
     location: () => call('location'),
+    /** {moving}: true while the car drives. No permission, the kit uses it for the driving rules. */
+    driving: () => call('driving'),
     /** Language of the interface: "de", "tr" or "en". */
     language: () => call('language'),
     /** Closes the app window. */

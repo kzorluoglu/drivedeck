@@ -1,7 +1,7 @@
 {
   "id": "io.drivedeck.hello",
   "name": "Hello",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Example app: shows the speed and the language, reads a text aloud.",
   "entry": "index.html",
   "icon": "icon.svg",

@@ -8,8 +8,12 @@
 //! - `DRIVEDECK_CATALOG`: URL of the app catalog, https:// or file://.
 //! - `DRIVEDECK_FULLSCREEN=1`: borderless full screen, used in the car.
 //! - `DRIVEDECK_INIT_JS`: script that runs before the page, for development.
+//! - `DRIVEDECK_KIT`: path of the kit directory with `layout.json` (default: `kit` next to the binary).
+//! - `DRIVEDECK_COMPOSITOR_FD`: set by the DriveDeck compositor, see `native.rs`.
 
 mod apps;
+#[cfg(unix)]
+mod native;
 mod system;
 
 use std::borrow::Cow;
@@ -51,6 +55,10 @@ enum Message {
     InstalledApps { call_id: u64 },
     InstallApp { call_id: u64, id: String, url: String, sha256: Option<String> },
     RemoveApp { call_id: u64, id: String },
+    NativeOpen { call_id: u64, id: String, rect: native::Rect },
+    NativeHide,
+    NativeClose { id: String },
+    NativeReply { call_id: u64, ok: bool, value: Value },
 }
 
 struct Host {
@@ -58,6 +66,7 @@ struct Host {
     apps: Arc<Apps>,
     catalog_url: String,
     language: Mutex<String>,
+    native: Arc<native::Native>,
 }
 
 fn main() -> wry::Result<()> {
@@ -78,23 +87,34 @@ fn main() -> wry::Result<()> {
     }
     let window = window.build(&event_loop).expect("cannot create window");
 
+    let kit_dir = find_kit_dir();
     let apps = Arc::new(Apps::new(&data_dir));
+    let native = native::Native::new(
+        event_loop.create_proxy(),
+        apps.clone(),
+        kit_dir.as_ref().map(|d| d.join("layout.json")),
+    );
     let host = Host {
+        native: native.clone(),
         proxy: event_loop.create_proxy(),
         apps: apps.clone(),
         catalog_url: std::env::var("DRIVEDECK_CATALOG").unwrap_or_else(|_| DEFAULT_CATALOG.into()),
         language: Mutex::new(String::from("de")),
     };
 
-    let bridge = include_str!("bridge.js").replace("__VERSION__", env!("CARGO_PKG_VERSION"));
+    let bridge = include_str!("bridge.js")
+        .replace("__VERSION__", env!("CARGO_PKG_VERSION"))
+        .replace("__COMPOSITOR__", if native.has_compositor() { "true" } else { "false" })
+        .replace("__PLATFORM__", &format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH));
+    let kit_for_apps = kit_dir.clone();
     // Development only: extra script that runs before the page, e.g. to skip the intro.
     let dev_script = std::env::var("DRIVEDECK_INIT_JS").unwrap_or_default();
 
     let builder = WebViewBuilder::new()
         .with_initialization_script(&bridge)
         .with_initialization_script(&dev_script)
-        .with_custom_protocol("drivedeck".into(), move |_id, request| serve_ui(&ui_dir, &request))
-        .with_custom_protocol("ddapp".into(), move |_id, request| serve_app(&apps, &request))
+        .with_custom_protocol("drivedeck".into(), move |_id, request| serve_ui(&ui_dir, kit_dir.as_deref(), &request))
+        .with_custom_protocol("ddapp".into(), move |_id, request| serve_app(&apps, kit_for_apps.as_deref(), &request))
         .with_ipc_handler(move |request: Request<String>| handle(&host, request.body()))
         .with_devtools(true)
         .with_url(start_url());
@@ -162,7 +182,14 @@ fn handle(host: &Host, body: &str) {
                 reply(&proxy, call_id, result);
             });
         }
-        Message::RemoveApp { call_id, id } => reply(&host.proxy, call_id, host.apps.remove(&id).map(|()| Value::Null)),
+        Message::RemoveApp { call_id, id } => {
+            host.native.close(&id);
+            reply(&host.proxy, call_id, host.apps.remove(&id).map(|()| Value::Null))
+        }
+        Message::NativeOpen { call_id, id, rect } => reply(&host.proxy, call_id, host.native.open(&id, rect).map(|()| Value::Null)),
+        Message::NativeHide => host.native.hide(),
+        Message::NativeClose { id } => host.native.close(&id),
+        Message::NativeReply { call_id, ok, value } => host.native.reply(call_id, ok, value),
     }
 }
 
@@ -178,21 +205,35 @@ fn reply(proxy: &EventLoopProxy<UserEvent>, call_id: u64, result: Result<Value, 
     eval(proxy, format!("window.__drivedeck.resolve({call_id}, {ok}, {value})"));
 }
 
-/// Serves a file from the UI directory. Paths that try to leave the directory are refused.
-fn serve_ui(ui_dir: &Path, request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+/// Serves a file from the UI directory, `kit/...` from the kit directory. Paths that try to leave the
+/// directory are refused.
+fn serve_ui(ui_dir: &Path, kit_dir: Option<&Path>, request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     let path = request.uri().path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
     let relative = Path::new(path);
     if relative.components().any(|c| !matches!(c, Component::Normal(_))) {
         return status(StatusCode::FORBIDDEN);
     }
-    file_response(&ui_dir.join(relative))
+    match (path.strip_prefix("kit/"), kit_dir) {
+        (Some(rest), Some(kit)) => file_response(&kit.join(rest)),
+        (Some(_), None) => status(StatusCode::NOT_FOUND),
+        _ => file_response(&ui_dir.join(relative)),
+    }
 }
 
-/// Serves `ddapp://<id>/<path>` from the installed app, plus the SDK every app can include.
-fn serve_app(apps: &Apps, request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+/// Serves `ddapp://<id>/<path>` from the installed app, plus the SDK and the kit every app can include.
+fn serve_app(apps: &Apps, kit_dir: Option<&Path>, request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     let id = request.uri().host().unwrap_or_default();
     let path = request.uri().path().trim_start_matches('/');
+    let kit_file = match path {
+        "drivedeck-kit.css" => Some("web/drivedeck-kit.css"),
+        "drivedeck-kit.js" => Some("web/drivedeck-kit.js"),
+        "drivedeck-layout.json" => Some("layout.json"),
+        _ => None,
+    };
+    if let Some(file) = kit_file {
+        return kit_dir.map(|kit| file_response(&kit.join(file))).unwrap_or_else(|| status(StatusCode::NOT_FOUND));
+    }
     if path == "drivedeck-sdk.js" {
         return Response::builder()
             .header(CONTENT_TYPE, mime_type(Path::new(path)))
@@ -248,6 +289,15 @@ fn find_ui_dir() -> Option<PathBuf> {
     let next_to_binary = std::env::current_exe().ok()?.parent()?.join("ui");
     let in_repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui");
     [next_to_binary, in_repo].into_iter().find(|dir| dir.join("index.html").is_file())
+}
+
+fn find_kit_dir() -> Option<PathBuf> {
+    if let Ok(dir) = std::env::var("DRIVEDECK_KIT") {
+        return Some(PathBuf::from(dir));
+    }
+    let next_to_binary = std::env::current_exe().ok()?.parent()?.join("kit");
+    let in_repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../kit");
+    [next_to_binary, in_repo].into_iter().find(|dir| dir.join("layout.json").is_file())
 }
 
 fn data_dir() -> PathBuf {

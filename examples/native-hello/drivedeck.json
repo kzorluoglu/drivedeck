@@ -1,0 +1,12 @@
+{
+  "id": "io.drivedeck.native-hello",
+  "name": "Native Hello",
+  "version": "1.0.0",
+  "description": "Example of a native Rust app with the DriveDeck Kit.",
+  "type": "native",
+  "exec": "native-hello",
+  "icon": "icon.svg",
+  "color": "#e0752d",
+  "permissions": ["vehicle", "speech"],
+  "sizeClasses": ["regular", "split"]
+}

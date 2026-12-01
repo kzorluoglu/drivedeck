@@ -1,6 +1,8 @@
 # Writing a DriveDeck app
 
-A DriveDeck app is a small web app (HTML, CSS, JavaScript) in a public GitHub repository. The store in the car
+A DriveDeck app is a small web app (HTML, CSS, JavaScript) or a native Rust app in a public GitHub
+repository. This page covers web apps and publishing, [kit.md](kit.md) the layout, the components and
+native apps. The store in the car
 lists every repository with the topic `drivedeck-app`, shows its stars and reviews and installs its latest
 release. There is no sign-up and no review queue.
 
@@ -25,7 +27,8 @@ my-app/
   "icon": "icon.svg",
   "color": "#2f6fed",
   "permissions": ["location"],
-  "parkedOnly": false
+  "parkedOnly": false,
+  "sizeClasses": ["regular", "split"]
 }
 ```
 
@@ -34,9 +37,17 @@ my-app/
 - `version`: shown in the store, an installed app gets "Update" when the catalog has another version.
 - `permissions`: what the app may ask the car for, see below. The store shows them before installing.
 - `parkedOnly`: true for games and video, the app then only opens while the car stands still.
+- `sizeClasses`: where the app may be shown (`regular`, `split`, `full`), see [kit.md](kit.md).
+- `type`: `web` (default) or `native`, native apps also need `exec`, see [kit.md](kit.md).
 
-The app is shown in a window of 1920×720 minus the frame, controlled by touch or by the rotary knob
-(focus moves between buttons and links, so use real `<button>` elements).
+The app is shown in the app area of its size class, controlled by touch or by the rotary knob (focus
+moves between buttons and links, so use real `<button>` elements). Include the kit to get the car's look
+and the driving rules for free:
+
+```html
+<link rel="stylesheet" href="/drivedeck-kit.css">
+<script src="/drivedeck-kit.js"></script>
+```
 
 ## 2. Talking to the car
 
@@ -53,6 +64,7 @@ Include the SDK, the car serves it to every app:
 |------------------------------|------------|-------------------------------------------|
 | `drivedeck.toast(text)`      |            | shows a short message                     |
 | `drivedeck.language()`       |            | `"de"`, `"tr"` or `"en"`                  |
+| `drivedeck.driving()`        |            | `{ moving }`, true while the car drives   |
 | `drivedeck.close()`          |            | closes the app window                     |
 | `drivedeck.vehicle()`        | `vehicle`  | `{ speed, moving }`, speed in km/h        |
 | `drivedeck.location()`       | `location` | `{ lat, lng }` or `null`                  |
