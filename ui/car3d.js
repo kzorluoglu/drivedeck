@@ -253,7 +253,7 @@
           return;
         }
         const model = source.clone(true);
-        const raw = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+        const raw = source.userData.carSize || new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
         model.scale.setScalar(type.length / Math.max(raw.x, raw.z));
         model.rotation.y = type.yaw;
 
@@ -302,13 +302,30 @@
           radius = new THREE.Box3().setFromObject(wheels[0]).getSize(new THREE.Vector3()).y / 2;
         }
 
-        const size = box.getSize(new THREE.Vector3());
+        const size = source.userData.carSize ? source.userData.carSize.clone().multiplyScalar(model.scale.x) : box.getSize(new THREE.Vector3());
         shadow.scale.set(size.x * 1.25, size.z * 1.6, 1);
 
         if (car) {
           scene.remove(car.group);
         }
-        car = { group, wheels, doors, radius, type, paint, angle: 0, door: 0 };
+        // lights and wipers of the hologram, found by name
+        const lights = { head: [], signalLeft: [], signalRight: [], brake: [] };
+        const wipers = [];
+        const names = { 'light-head': 'head', 'light-signal-left': 'signalLeft', 'light-signal-right': 'signalRight', 'light-brake': 'brake' };
+        model.traverse((node) => {
+          if (node.material && names[node.material.name] && !lights[names[node.material.name]].includes(node.material)) {
+            lights[names[node.material.name]].push(node.material);
+          }
+          if (/^wiper-/.test(node.name)) {
+            node.userData.rest = node.quaternion.clone();
+            wipers.push(node);
+          }
+        });
+        car = {
+          group, wheels, doors, radius, type, paint, lights, wipers,
+          angle: 0, door: 0, wipe: 0, brakeHold: 0, lastSpeed: 0,
+          animated: Boolean(source.userData.animated), born: performance.now(),
+        };
         setPaint(paintKey);
         scene.add(group);
         dirty = true;
@@ -320,10 +337,42 @@
     function setPaint(key) {
       paintKey = PAINT_COLORS[key] ? key : 'ice';
       if (car) {
-        car.paint.forEach((material) => material.color.setHex(PAINT_COLORS[paintKey].color));
+        car.paint.forEach((material) => {
+          (material.uniforms ? material.uniforms.uColor.value : material.color).setHex(PAINT_COLORS[paintKey].color);
+        });
       }
       shadow.material.color.setHex(PAINT_COLORS[paintKey].color);
       dirty = true;
+    }
+
+    // Turn signals blink at 1.5 Hz, brake lights come on while slowing down (and stay a moment),
+    // headlights glow when on, wipers sweep across the screen and back.
+    const wipeAxis = new THREE.Vector3(1, 0, 0);
+    const wipeTurn = new THREE.Quaternion();
+    function updateLights(c, state, seconds, dt) {
+      const set = (list, opacity) => list.forEach((m) => {
+        m.opacity = opacity;
+      });
+      const blink = Math.floor(seconds * 3) % 2 === 0;
+      set(c.lights.signalLeft, (state.turn === 'left' || state.turn === 'both') && blink ? 1 : 0.1);
+      set(c.lights.signalRight, (state.turn === 'right' || state.turn === 'both') && blink ? 1 : 0.1);
+      if (state.speed < c.lastSpeed - 0.05) {
+        c.brakeHold = 0.8;
+      }
+      c.brakeHold = Math.max(0, c.brakeHold - dt);
+      c.lastSpeed = state.speed;
+      set(c.lights.brake, c.brakeHold > 0 ? 1 : state.headlights ? 0.4 : 0.15);
+      set(c.lights.head, state.headlights ? 1 : 0.15);
+      if (state.wipers || c.wipe > 0.01) {
+        // one sweep up and down in 1.4 s, the last sweep finishes when switched off
+        const phase = (seconds % 1.4) / 1.4;
+        const target = state.wipers ? Math.sin(phase * Math.PI) : 0;
+        c.wipe = state.wipers ? target : Math.max(0, c.wipe - dt * 2);
+        c.wipers.forEach((w, k) => {
+          wipeTurn.setFromAxisAngle(wipeAxis, -c.wipe * (k === 0 ? 1.55 : 1.45));
+          w.quaternion.copy(w.userData.rest).multiply(wipeTurn);
+        });
+      }
     }
 
     const parkedPos = new THREE.Vector3();
@@ -335,6 +384,7 @@
     const spin = new THREE.Quaternion();
     let roadOffset = 0;
     let driveBlend = 0;
+    let holoClock = 0;
     // the scene is static unless something moves, so frames are only drawn when this is set
     let dirty = true;
 
@@ -425,7 +475,26 @@
         const doorTarget = state.doorsOpen ? 1 : 0;
         const settled = Math.abs((state.speed > 2 && !state.orbit ? 1 : 0) - driveBlend) < 0.002;
         const animating = state.speed > 0.1 || state.orbit || !settled || (car && car.door !== doorTarget);
-        if (!dirty && !animating) {
+        // the hologram lives (scan light, twinkle, lights), at most 30 frames a second (15 when saving)
+        holoClock += dt;
+        if (car && car.animated) {
+          if (!dirty && !animating && holoClock < (eco ? 1 / 15 : 1 / 30)) {
+            return;
+          }
+          const seconds = (performance.now() - car.born) / 1000;
+          const phase = (seconds % 4.5) / 4.5;
+          const sweep = Math.min(1, phase / 0.6);
+          const scan = phase < 0.6 ? 3.2 - 6.4 * sweep * sweep * (3 - 2 * sweep) : -10;
+          car.paint.forEach((material) => {
+            if (material.uniforms) {
+              material.uniforms.uTime.value = seconds;
+              material.uniforms.uScan.value = scan;
+              material.uniforms.uBuild.value = Math.min(1, seconds / 2.2);
+            }
+          });
+          updateLights(car, state, seconds, holoClock);
+          holoClock = 0;
+        } else if (!dirty && !animating) {
           return;
         }
         dirty = false;

@@ -36,6 +36,10 @@
     vmouse: (v) => (v ? 'An' : 'Aus'),
     driveLock: (v) => (v ? 'An (ab 5 km/h)' : 'Aus'),
     autoUpdate: (v) => (v ? 'An' : 'Aus'),
+    headlights: (v) => (v ? 'An' : 'Aus'),
+    wipers: (v) => (v ? 'An' : 'Aus'),
+    turnLeft: (v) => (v ? 'An' : 'Aus'),
+    turnRight: (v) => (v ? 'An' : 'Aus'),
   };
 
   const $ = (id) => document.getElementById(id);
@@ -454,6 +458,14 @@
       return;
     }
     state[key] = !state[key];
+    // the two turn signal tiles share one state, like the stalk in the car
+    if (key === 'turnLeft' || key === 'turnRight') {
+      const other = key === 'turnLeft' ? 'turnRight' : 'turnLeft';
+      if (state[key]) {
+        state[other] = false;
+      }
+      state.turn = state.turnLeft ? 'left' : state.turnRight ? 'right' : null;
+    }
     if (effects[key]) {
       effects[key](state[key]);
     }
