@@ -223,6 +223,12 @@
         if (event.code !== 0) {
           toast(t('{0} wurde beendet', current.name));
         }
+      } else if (event.event === 'mapped' && event.app === 'system.browser' && window.core.browserView.mapped) {
+        window.core.browserView.mapped();
+        const slot = document.querySelector('.native-slot');
+        if (slot) {
+          slot.textContent = '';
+        }
       } else if (event.event === 'mapped' && current && current.id === event.app) {
         const slot = document.querySelector('.native-slot');
         if (slot) {
@@ -515,6 +521,33 @@
         return mountNative(el, manifest, applySizeClass(manifest));
       },
     });
+
+    // The assistant opens the browser through this and waits until the window is on screen.
+    let browserWaiters = [];
+    window.core.browserView = {
+      open() {
+        const moving = state.driveLock && (state.speed || 0) > 5;
+        if (moving) {
+          return Promise.resolve(false);
+        }
+        const current = window.WebApps.current();
+        if (current && current.id === 'browser') {
+          return Promise.resolve(true);
+        }
+        window.WebApps.open('browser');
+        return new Promise((resolve) => {
+          browserWaiters.push(resolve);
+          setTimeout(() => resolve(true), 8000);
+        });
+      },
+      isOpen: () => Boolean(window.WebApps.current() && window.WebApps.current().id === 'browser'),
+      setLayout() {},
+      allowAudio() {},
+      mapped() {
+        browserWaiters.forEach((resolve) => resolve(true));
+        browserWaiters = [];
+      },
+    };
   }
 
   window.WebApps.register({

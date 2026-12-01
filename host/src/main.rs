@@ -12,6 +12,9 @@
 //! - `DRIVEDECK_COMPOSITOR_FD`: set by the DriveDeck compositor, see `native.rs`.
 
 mod apps;
+mod assistant;
+#[cfg(unix)]
+mod cdp;
 #[cfg(unix)]
 mod native;
 mod settings;
@@ -66,6 +69,9 @@ enum Message {
     SetupStart { call_id: u64 },
     SetupStop,
     Settings { call_id: u64 },
+    /// The Android device calls of the assistant: llm, listen, stopListen, eval, fillLogin, load, back.
+    /// Answers go to window.core.native(id, payload) like on Android.
+    Device { id: u64, op: String, arg: String },
 }
 
 struct Host {
@@ -77,6 +83,7 @@ struct Host {
     settings: Arc<settings::Settings>,
     setup: Arc<setup::Setup>,
     tts: Arc<tts::Tts>,
+    assistant: Arc<assistant::Assistant>,
 }
 
 fn main() -> wry::Result<()> {
@@ -100,18 +107,27 @@ fn main() -> wry::Result<()> {
     let kit_dir = find_kit_dir();
     let apps = Arc::new(Apps::new(&data_dir));
     let settings = Arc::new(settings::Settings::load(&data_dir));
+    let agent_script = std::fs::read_to_string(ui_dir.join("agent-page.js")).unwrap_or_default();
     let native = native::Native::new(
         event_loop.create_proxy(),
         apps.clone(),
         settings.clone(),
+        agent_script,
         kit_dir.as_ref().map(|d| d.join("layout.json")),
     );
+    let assistant = assistant::Assistant::new(settings.clone());
     let saved_proxy = event_loop.create_proxy();
+    let (saved_settings, saved_assistant) = (settings.clone(), assistant.clone());
     let setup = setup::Setup::new(settings.clone(), move |public| {
-        let _ = saved_proxy.send_event(UserEvent::Eval(format!("window.__drivedeck.settingsChanged({public})")));
+        let state = assistant_state(&saved_settings, &saved_assistant);
+        let _ = saved_proxy.send_event(UserEvent::Eval(format!(
+            "window.__drivedeck.setState({{ assistant: {state} }}); window.__drivedeck.settingsChanged({public})"
+        )));
     });
     let tts = tts::Tts::new(settings.clone(), &data_dir);
+    let initial_assistant = assistant_state(&settings, &assistant);
     let host = Host {
+        assistant,
         settings,
         setup,
         tts,
@@ -145,6 +161,7 @@ fn main() -> wry::Result<()> {
     if let Some(volume) = system::volume() {
         webview.evaluate_script(&format!("window.__drivedeck.setState({{ volume: {volume} }})"))?;
     }
+    webview.evaluate_script(&format!("window.__drivedeck.setState({{ assistant: {initial_assistant} }})"))?;
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -214,7 +231,52 @@ fn handle(host: &Host, body: &str) {
         Message::SetupStart { call_id } => reply(&host.proxy, call_id, host.setup.start()),
         Message::SetupStop => host.setup.stop(),
         Message::Settings { call_id } => reply(&host.proxy, call_id, Ok(host.settings.public())),
+        Message::Device { id, op, arg } => device_call(host, id, op, arg),
     }
+}
+
+/// What assistant.js reads synchronously: is there a key, which model, which logins (no passwords).
+fn assistant_state(settings: &settings::Settings, assistant: &assistant::Assistant) -> Value {
+    let values = settings.get();
+    json!({
+        "hasKey": !values.openrouter_key.is_empty(),
+        "model": assistant.model(),
+        "logins": values.logins.iter().map(|l| json!({ "site": l.site, "user": l.user })).collect::<Vec<_>>(),
+    })
+}
+
+fn device_call(host: &Host, id: u64, op: String, arg: String) {
+    let (proxy, assistant, native) = (host.proxy.clone(), host.assistant.clone(), host.native.clone());
+    if op == "stopListen" {
+        assistant.stop_listening();
+        return;
+    }
+    std::thread::spawn(move || {
+        let as_value = |r: Result<Value, String>| r.unwrap_or_else(|e| json!({ "error": e }));
+        let payload = match op.as_str() {
+            "llm" => assistant.llm(&arg),
+            "listen" => assistant.listen(&arg),
+            "eval" => as_value(native.cdp().and_then(|c| c.eval(&arg))),
+            "fillLogin" => as_value(native.fill_login()),
+            "load" => {
+                if let Err(e) = native.cdp().and_then(|c| c.navigate(&arg)) {
+                    eprintln!("[drivedeck] load {arg}: {e}");
+                }
+                // like the Android WebView: id 0 carries events
+                eval(&proxy, "window.core.native(0, '{\"event\":\"loaded\"}')".to_string());
+                return;
+            }
+            "back" => {
+                if let Err(e) = native.cdp().and_then(|c| c.back()) {
+                    eprintln!("[drivedeck] back: {e}");
+                }
+                return;
+            }
+            other => json!({ "error": format!("unknown device call {other}") }),
+        };
+        let text = Value::String(payload.to_string());
+        eval(&proxy, format!("window.core.native({id}, {text})"));
+    });
 }
 
 fn eval(proxy: &EventLoopProxy<UserEvent>, script: String) {

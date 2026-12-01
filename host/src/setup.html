@@ -45,6 +45,10 @@
     </select>
     <label for="ttsVoice" data-t="voiceName"></label>
     <input id="ttsVoice" placeholder="Kore">
+    <label for="assistantModel" data-t="assistantModel"></label>
+    <input id="assistantModel" spellcheck="false" placeholder="anthropic/claude-haiku-5.5">
+    <label for="sttModel" data-t="sttModel"></label>
+    <input id="sttModel" spellcheck="false" placeholder="openai/whisper-large-v3-turbo">
   </section>
 
   <section>
@@ -77,9 +81,9 @@
 <script>
   const DATA = __SETUP__;
   const TEXT = {
-    de: { lead: 'Hier richtest du das Auto ein, nichts muss im Auto getippt werden.', ai: 'KI und Stimme', aiHint: 'OpenRouter-Schlüssel für den Assistenten und die Sprachausgabe.', key: 'OpenRouter API-Schlüssel', keySet: 'gespeichert, leer lassen zum Behalten', voice: 'Stimme', voiceOff: 'Aus (eingebaute Stimme)', voiceName: 'Name der Stimme (optional)', browserHint: 'Startseite und Lesezeichen des Browsers.', startPage: 'Startseite', bookmarks: 'Lesezeichen', addBookmark: '+ Lesezeichen', name: 'Name', logins: 'Anmeldungen', loginsHint: 'Für den Assistenten: er kann sich damit auf Seiten anmelden. Bleiben im Auto.', addLogin: '+ Anmeldung', site: 'Seite', user: 'Benutzer', password: 'Passwort', passwordSet: 'gespeichert', places: 'Orte', homePlace: 'Zuhause', workPlace: 'Arbeit', save: 'Ans Auto senden', saved: 'Gespeichert. Das Auto übernimmt es sofort.', failed: 'Fehler: ' },
-    tr: { lead: 'Arabayı buradan ayarla, arabada hiçbir şey yazmana gerek yok.', ai: 'Yapay zekâ ve ses', aiHint: 'Asistan ve sesli anlatım için OpenRouter anahtarı.', key: 'OpenRouter API anahtarı', keySet: 'kayıtlı, korumak için boş bırak', voice: 'Ses', voiceOff: 'Kapalı (dahili ses)', voiceName: 'Ses adı (isteğe bağlı)', browserHint: 'Tarayıcının açılış sayfası ve yer imleri.', startPage: 'Açılış sayfası', bookmarks: 'Yer imleri', addBookmark: '+ Yer imi', name: 'Ad', logins: 'Girişler', loginsHint: 'Asistan için: sitelere bununla giriş yapabilir. Arabada kalır.', addLogin: '+ Giriş', site: 'Site', user: 'Kullanıcı', password: 'Şifre', passwordSet: 'kayıtlı', places: 'Yerler', homePlace: 'Ev', workPlace: 'İş', save: 'Arabaya gönder', saved: 'Kaydedildi. Araba hemen kullanıyor.', failed: 'Hata: ' },
-    en: { lead: 'Set up the car here, nothing has to be typed in the car.', ai: 'AI and voice', aiHint: 'OpenRouter key for the assistant and the voice.', key: 'OpenRouter API key', keySet: 'saved, leave empty to keep it', voice: 'Voice', voiceOff: 'Off (built-in voice)', voiceName: 'Voice name (optional)', browserHint: 'Start page and bookmarks of the browser.', startPage: 'Start page', bookmarks: 'Bookmarks', addBookmark: '+ Bookmark', name: 'Name', logins: 'Logins', loginsHint: 'For the assistant: it can sign in to sites with them. They stay in the car.', addLogin: '+ Login', site: 'Site', user: 'User', password: 'Password', passwordSet: 'saved', places: 'Places', homePlace: 'Home', workPlace: 'Work', save: 'Send to the car', saved: 'Saved. The car uses it right away.', failed: 'Error: ' },
+    de: { lead: 'Hier richtest du das Auto ein, nichts muss im Auto getippt werden.', ai: 'KI und Stimme', aiHint: 'OpenRouter-Schlüssel für den Assistenten und die Sprachausgabe.', key: 'OpenRouter API-Schlüssel', keySet: 'gespeichert, leer lassen zum Behalten', voice: 'Stimme', voiceOff: 'Aus (eingebaute Stimme)', voiceName: 'Name der Stimme (optional)', assistantModel: 'Modell des Assistenten', sttModel: 'Modell der Spracherkennung', browserHint: 'Startseite und Lesezeichen des Browsers.', startPage: 'Startseite', bookmarks: 'Lesezeichen', addBookmark: '+ Lesezeichen', name: 'Name', logins: 'Anmeldungen', loginsHint: 'Für den Assistenten: er kann sich damit auf Seiten anmelden. Bleiben im Auto.', addLogin: '+ Anmeldung', site: 'Seite', user: 'Benutzer', password: 'Passwort', passwordSet: 'gespeichert', places: 'Orte', homePlace: 'Zuhause', workPlace: 'Arbeit', save: 'Ans Auto senden', saved: 'Gespeichert. Das Auto übernimmt es sofort.', failed: 'Fehler: ' },
+    tr: { lead: 'Arabayı buradan ayarla, arabada hiçbir şey yazmana gerek yok.', ai: 'Yapay zekâ ve ses', aiHint: 'Asistan ve sesli anlatım için OpenRouter anahtarı.', key: 'OpenRouter API anahtarı', keySet: 'kayıtlı, korumak için boş bırak', voice: 'Ses', voiceOff: 'Kapalı (dahili ses)', voiceName: 'Ses adı (isteğe bağlı)', assistantModel: 'Asistan modeli', sttModel: 'Konuşma tanıma modeli', browserHint: 'Tarayıcının açılış sayfası ve yer imleri.', startPage: 'Açılış sayfası', bookmarks: 'Yer imleri', addBookmark: '+ Yer imi', name: 'Ad', logins: 'Girişler', loginsHint: 'Asistan için: sitelere bununla giriş yapabilir. Arabada kalır.', addLogin: '+ Giriş', site: 'Site', user: 'Kullanıcı', password: 'Şifre', passwordSet: 'kayıtlı', places: 'Yerler', homePlace: 'Ev', workPlace: 'İş', save: 'Arabaya gönder', saved: 'Kaydedildi. Araba hemen kullanıyor.', failed: 'Hata: ' },
+    en: { lead: 'Set up the car here, nothing has to be typed in the car.', ai: 'AI and voice', aiHint: 'OpenRouter key for the assistant and the voice.', key: 'OpenRouter API key', keySet: 'saved, leave empty to keep it', voice: 'Voice', voiceOff: 'Off (built-in voice)', voiceName: 'Voice name (optional)', assistantModel: 'Assistant model', sttModel: 'Speech recognition model', browserHint: 'Start page and bookmarks of the browser.', startPage: 'Start page', bookmarks: 'Bookmarks', addBookmark: '+ Bookmark', name: 'Name', logins: 'Logins', loginsHint: 'For the assistant: it can sign in to sites with them. They stay in the car.', addLogin: '+ Login', site: 'Site', user: 'User', password: 'Password', passwordSet: 'saved', places: 'Places', homePlace: 'Home', workPlace: 'Work', save: 'Send to the car', saved: 'Saved. The car uses it right away.', failed: 'Error: ' },
   };
   const lang = (navigator.language || 'en').slice(0, 2);
   const T = TEXT[lang] || TEXT.en;
@@ -91,6 +95,8 @@
   if (DATA.openrouterKey) $('key').previousElementSibling.innerHTML += ' <span class="set">✓</span>';
   $('ttsModel').value = DATA.ttsModel;
   $('ttsVoice').value = DATA.ttsVoice;
+  $('assistantModel').value = DATA.assistantModel;
+  $('sttModel').value = DATA.sttModel;
   $('browserHome').value = DATA.browserHome || '';
   $('homeAddress').value = DATA.home || '';
   $('workAddress').value = DATA.work || '';
@@ -133,6 +139,8 @@
       openrouterKey: $('key').value.trim(),
       ttsModel: $('ttsModel').value,
       ttsVoice: $('ttsVoice').value.trim(),
+      assistantModel: $('assistantModel').value.trim(),
+      sttModel: $('sttModel').value.trim(),
       browserHome: $('browserHome').value.trim(),
       bookmarks: read($('bookmarks')).filter((b) => b.url),
       logins: read($('logins')).filter((l) => l.site),

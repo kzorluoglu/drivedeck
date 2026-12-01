@@ -99,8 +99,26 @@
     },
     speak: (text) => send('speak', { text: String(text) }),
     setSpeechLanguage: (tag) => send('setSpeechLanguage', { tag: String(tag) }),
-    stopListening() {},
+    // The assistant (apps/assistant.js, browser.js): language model and speech recognition through
+    // OpenRouter, the browser through DevTools. Answers arrive at window.core.native(id, payload).
+    getAssistantState: () => JSON.stringify(state.assistant || { hasKey: false, model: '', logins: [] }),
+    llm: (id, request) => send('device', { id, op: 'llm', arg: String(request) }),
+    listen: (id, tag) => send('device', { id, op: 'listen', arg: String(tag) }),
+    stopListening: () => send('device', { id: 0, op: 'stopListen', arg: '' }),
     // There are no Android system screens anymore, the UI shows its own fallback.
     openSystem: () => false,
   };
+
+  // The browser of the assistant is Chromium (a native window), only where it is installed.
+  if (__SYSTEM_APPS__.includes('system.browser')) {
+    Object.assign(window.TBox, {
+      browserEval: (id, expression) => send('device', { id, op: 'eval', arg: String(expression) }),
+      browserFillLogin: (id) => send('device', { id, op: 'fillLogin', arg: '' }),
+      browserLoad: (url) => send('device', { id: 0, op: 'load', arg: String(url) }),
+      browserBack: () => send('device', { id: 0, op: 'back', arg: '' }),
+      // the compositor places the window, nothing to do here
+      browserShow() {},
+      browserHide() {},
+    });
+  }
 })();

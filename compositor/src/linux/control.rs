@@ -2,16 +2,19 @@
 //! inherits its end as file descriptor `DRIVEDECK_COMPOSITOR_FD`, nobody else can reach it.
 //!
 //! Shell to compositor:
-//! - `{"cmd":"launch","app":"<id>","argv":[...],"env":{...}}` starts an app with its own Wayland socket
+//! - `{"cmd":"launch","app":"<id>","argv":[...],"env":{...},"fds":[3,4]}` starts an app with its own
+//!   Wayland socket; file descriptors sent along (SCM_RIGHTS) become the listed numbers in the app,
+//!   the shell uses that for the DevTools pipe of Chromium
 //! - `{"cmd":"show","app":"<id>","rect":{"x":..,"y":..,"width":..,"height":..}}` puts it on screen
 //! - `{"cmd":"hide"}` hides the app, it keeps running
 //! - `{"cmd":"close","app":"<id>"}` asks the app to quit, kills it after three seconds
 //!
 //! Compositor to shell: `ready` (with the screen size), `mapped`, `exited` and `key` events.
 
-use std::collections::HashMap;
-use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, BorrowedFd};
+use std::collections::{HashMap, VecDeque};
+use std::io::{self, IoSliceMut, Write};
+use std::mem::MaybeUninit;
+use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
@@ -46,6 +49,9 @@ enum Request {
         argv: Vec<String>,
         #[serde(default)]
         env: HashMap<String, String>,
+        /// numbers the received file descriptors get in the app, in order
+        #[serde(default)]
+        fds: Vec<i32>,
     },
     Show {
         app: String,
@@ -105,24 +111,37 @@ pub fn spawn_shell(state: &mut DriveDeck, handle: &LoopHandle<'static, DriveDeck
     watch(handle, child, None);
 
     let mut buffer = Vec::new();
+    let mut received: VecDeque<OwnedFd> = VecDeque::new();
     handle
         .insert_source(Generic::new(ours, Interest::READ, Mode::Level), move |_, stream, state| {
             let mut chunk = [0u8; 4096];
+            let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(8))];
+            let mut control = rustix::net::RecvAncillaryBuffer::new(&mut space);
             // Safety: the stream is only read here, never replaced
-            let n = match unsafe { stream.get_mut() }.read(&mut chunk) {
-                Ok(0) => {
+            let fd = unsafe { stream.get_mut() };
+            let n = match rustix::net::recvmsg(&*fd, &mut [IoSliceMut::new(&mut chunk)], &mut control, rustix::net::RecvFlags::CMSG_CLOEXEC) {
+                Ok(msg) if msg.bytes == 0 => {
                     tracing::info!("shell closed the control channel");
                     return Ok(PostAction::Remove);
                 }
-                Ok(n) => n,
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => return Ok(PostAction::Continue),
-                Err(e) => return Err(e),
+                Ok(msg) => msg.bytes,
+                Err(rustix::io::Errno::INTR) => return Ok(PostAction::Continue),
+                Err(e) => return Err(e.into()),
             };
+            for message in control.drain() {
+                if let rustix::net::RecvAncillaryMessage::ScmRights(fds) = message {
+                    received.extend(fds);
+                }
+            }
             buffer.extend_from_slice(&chunk[..n]);
             while let Some(end) = buffer.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = buffer.drain(..=end).collect();
                 match serde_json::from_slice::<Request>(&line) {
-                    Ok(request) => state.handle_request(request),
+                    Ok(request) => {
+                        let wanted = if let Request::Launch { fds, .. } = &request { fds.len() } else { 0 };
+                        let passed: Vec<OwnedFd> = (0..wanted).filter_map(|_| received.pop_front()).collect();
+                        state.handle_request(request, passed)
+                    }
                     Err(e) => tracing::warn!("bad control message: {e}"),
                 }
             }
@@ -166,10 +185,11 @@ impl DriveDeck {
         }
     }
 
-    fn handle_request(&mut self, request: Request) {
+    fn handle_request(&mut self, request: Request, passed: Vec<OwnedFd>) {
         match request {
-            Request::Launch { app, argv, env } => {
-                if let Err(e) = self.launch(&app, &argv, &env) {
+            Request::Launch { app, argv, env, fds } => {
+                let extra: Vec<(OwnedFd, i32)> = passed.into_iter().zip(fds).collect();
+                if let Err(e) = self.launch(&app, &argv, &env, extra) {
                     tracing::warn!(app, "launch failed: {e}");
                     self.send_event(json!({ "event": "exited", "app": app, "code": -1, "error": e.to_string() }));
                 }
@@ -184,7 +204,7 @@ impl DriveDeck {
         }
     }
 
-    fn launch(&mut self, id: &str, argv: &[String], env: &HashMap<String, String>) -> io::Result<()> {
+    fn launch(&mut self, id: &str, argv: &[String], env: &HashMap<String, String>, extra: Vec<(OwnedFd, i32)>) -> io::Result<()> {
         if self.apps.contains_key(id) {
             return Ok(());
         }
@@ -212,8 +232,23 @@ impl DriveDeck {
             .env("DRIVEDECK_APP_ID", id);
         inherit(&mut command, fd);
         drop_capabilities(&mut command);
+        // passed descriptors land on the numbers the shell asked for (Chromium wants 3 and 4)
+        let moves: Vec<(i32, i32)> = extra.iter().map(|(f, to)| (f.as_raw_fd(), *to)).collect();
+        if !moves.is_empty() {
+            unsafe {
+                command.pre_exec(move || {
+                    for (from, to) in &moves {
+                        if rustix_dup2(*from, *to) < 0 {
+                            return Err(io::Error::last_os_error());
+                        }
+                    }
+                    Ok(())
+                });
+            }
+        }
         let child = command.spawn()?;
         drop(client);
+        drop(extra);
         tracing::info!(id, pid = child.id(), "app started");
 
         let screen = self.screen();
@@ -258,4 +293,15 @@ impl DriveDeck {
         self.schedule_render();
         self.send_event(json!({ "event": "exited", "app": id, "code": code }));
     }
+}
+
+/// dup2 without allocation, for use between fork and exec
+fn rustix_dup2(from: i32, to: i32) -> i32 {
+    use std::os::fd::FromRawFd;
+    // Safety: `to` is only borrowed for the call and forgotten afterwards, the child owns it
+    let mut target = unsafe { OwnedFd::from_raw_fd(to) };
+    let source = unsafe { BorrowedFd::borrow_raw(from) };
+    let result = if from == to { rustix::io::fcntl_setfd(source, rustix::io::FdFlags::empty()) } else { rustix::io::dup2(source, &mut target) };
+    std::mem::forget(target);
+    if result.is_ok() { 0 } else { -1 }
 }

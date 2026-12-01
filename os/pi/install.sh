@@ -22,7 +22,7 @@ apt-get install -y --no-install-recommends \
   build-essential pkg-config curl \
   libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
   libudev-dev libinput-dev libseat-dev libgbm-dev libxkbcommon-dev libegl-dev libgles-dev libdrm-dev \
-  libwayland-dev libfontconfig-dev libpixman-1-dev bubblewrap chromium \
+  libwayland-dev libfontconfig-dev libpixman-1-dev bubblewrap chromium alsa-utils \
   pipewire wireplumber espeak-ng fonts-noto-core
 
 echo "==> Rust toolchain for $SUDO_USER"

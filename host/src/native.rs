@@ -12,6 +12,8 @@
 //! `{"id":1,"method":"vehicle","args":{}}` -> `{"id":1,"ok":true,"value":{"speed":48,"moving":true}}`
 
 use std::collections::{HashMap, HashSet};
+use std::os::fd::{AsFd, AsRawFd, FromRawFd};
+use std::os::unix::process::CommandExt;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -25,6 +27,7 @@ use serde_json::{json, Value};
 use tao::event_loop::EventLoopProxy;
 
 use crate::apps::{AppKind, Apps, Manifest};
+use crate::cdp::Cdp;
 use crate::settings::Settings;
 use crate::UserEvent;
 
@@ -75,6 +78,8 @@ pub struct Native {
     proxy: EventLoopProxy<UserEvent>,
     apps: Arc<Apps>,
     settings: Arc<Settings>,
+    agent_script: String,
+    cdp: Mutex<Option<Arc<Cdp>>>,
     compositor: Option<Mutex<UnixStream>>,
     layout: Option<PathBuf>,
     runtime_dir: PathBuf,
@@ -86,7 +91,13 @@ pub struct Native {
 }
 
 impl Native {
-    pub fn new(proxy: EventLoopProxy<UserEvent>, apps: Arc<Apps>, settings: Arc<Settings>, layout: Option<PathBuf>) -> Arc<Self> {
+    pub fn new(
+        proxy: EventLoopProxy<UserEvent>,
+        apps: Arc<Apps>,
+        settings: Arc<Settings>,
+        agent_script: String,
+        layout: Option<PathBuf>,
+    ) -> Arc<Self> {
         let compositor = compositor_channel();
         let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
@@ -97,6 +108,8 @@ impl Native {
             proxy,
             apps,
             settings,
+            agent_script,
+            cdp: Mutex::new(None),
             compositor: compositor.as_ref().and_then(|s| s.try_clone().ok()).map(Mutex::new),
             layout,
             runtime_dir,
@@ -159,6 +172,66 @@ impl Native {
     pub fn reply(&self, call_id: u64, ok: bool, value: Value) {
         if let Some(sender) = self.pending.lock().unwrap().remove(&call_id) {
             let _ = sender.send((ok, value));
+        }
+    }
+
+    /// The browser's DevTools, waits a little while Chromium is still starting.
+    pub fn cdp(&self) -> Result<Arc<Cdp>, String> {
+        for _ in 0..40 {
+            if let Some(cdp) = self.cdp.lock().unwrap().clone() {
+                return Ok(cdp);
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        Err("Der Browser ist nicht offen".into())
+    }
+
+    /// Fills the login of the open page with the matching login from the phone setup.
+    pub fn fill_login(&self) -> Result<Value, String> {
+        let cdp = self.cdp()?;
+        let host = cdp.eval("location.hostname")?.as_str().unwrap_or("").to_lowercase();
+        let logins = self.settings.get().logins;
+        let login = logins
+            .iter()
+            .find(|l| {
+                let site = l.site.trim().to_lowercase();
+                let site = site.trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.");
+                let site = site.split('/').next().unwrap_or("");
+                !site.is_empty() && (host == site || host.ends_with(&format!(".{site}")))
+            })
+            .ok_or_else(|| format!("Keine Anmeldung für {host} gespeichert"))?;
+        let script = format!(
+            r#"(function (user, pass) {{
+              var shown = function (el) {{ var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }};
+              var set = function (el, v) {{ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v);
+                el.dispatchEvent(new Event('input', {{ bubbles: true }})); el.dispatchEvent(new Event('change', {{ bubbles: true }})); }};
+              var pw = Array.prototype.find.call(document.querySelectorAll('input[type=password]'), shown);
+              var fields = Array.prototype.filter.call(document.querySelectorAll('input'), function (i) {{
+                return shown(i) && /^(text|email|tel|)$/.test(i.type) && (!pw || (pw.compareDocumentPosition(i) & 2)); }});
+              var name = fields[fields.length - 1];
+              if (!pw && !name) {{ return {{ error: 'Kein Anmeldeformular auf der Seite' }}; }}
+              if (name) {{ set(name, user); }}
+              if (pw) {{ set(pw, pass); }}
+              return {{ ok: true, filled: (name ? 'user ' : '') + (pw ? 'password' : '') }};
+            }})({}, {})"#,
+            json!(login.user),
+            json!(login.password)
+        );
+        cdp.eval(&script)
+    }
+
+    fn send_with_fds(&self, message: Value, fds: &[std::os::fd::BorrowedFd<'_>]) {
+        use rustix::net::{sendmsg, SendAncillaryBuffer, SendAncillaryMessage, SendFlags};
+        if let Some(stream) = &self.compositor {
+            let mut line = message.to_string();
+            line.push('\n');
+            let mut space = [std::mem::MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(4))];
+            let mut control = SendAncillaryBuffer::new(&mut space);
+            control.push(SendAncillaryMessage::ScmRights(fds));
+            let stream = stream.lock().unwrap();
+            if let Err(e) = sendmsg(&*stream, &[std::io::IoSlice::new(line.as_bytes())], &mut control, SendFlags::empty()) {
+                eprintln!("[drivedeck] compositor unreachable: {e}");
+            }
         }
     }
 
@@ -244,6 +317,8 @@ impl Native {
                     "--force-dark-mode",
                     "--touch-events=enabled",
                     "--enable-features=TouchpadOverscrollHistoryNavigation",
+                    // DevTools on fd 3 and 4 for the assistant, see cdp.rs
+                    "--remote-debugging-pipe",
                     home.as_str(),
                 ]
                 .iter()
@@ -253,7 +328,7 @@ impl Native {
             other => return Err(format!("unknown system app {other}")),
         };
         let mut env: HashMap<String, String> = HashMap::new();
-        for key in ["HOME", "XDG_RUNTIME_DIR", "LANG", "LANGUAGE", "XCURSOR_SIZE"] {
+        for key in ["HOME", "XDG_RUNTIME_DIR", "LANG", "LANGUAGE", "XCURSOR_SIZE", "DBUS_SESSION_BUS_ADDRESS"] {
             if let Ok(value) = std::env::var(key) {
                 env.insert(key.into(), value);
             }
@@ -278,13 +353,50 @@ impl Native {
         );
         env.insert("GSETTINGS_BACKEND".into(), "keyfile".into());
         env.insert("XDG_CONFIG_HOME".into(), config.display().to_string());
+        // the DevTools pipe: Chromium reads commands on fd 3 and answers on fd 4
+        let pipe = || -> Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd), String> {
+            let (read, write) = rustix::pipe::pipe().map_err(|e| e.to_string())?;
+            for fd in [&read, &write] {
+                rustix::io::fcntl_setfd(fd, rustix::io::FdFlags::CLOEXEC).map_err(|e| e.to_string())?;
+            }
+            Ok((read, write))
+        };
+        let (commands_in, commands_out) = pipe()?;
+        let (answers_in, answers_out) = pipe()?;
         if self.compositor.is_some() {
             self.running.lock().unwrap().insert(id.to_string(), None);
-            self.send(json!({ "cmd": "launch", "app": id, "argv": argv, "env": env }));
-            return Ok(());
+            self.send_with_fds(
+                json!({ "cmd": "launch", "app": id, "argv": argv, "env": env, "fds": [3, 4] }),
+                &[commands_in.as_fd(), answers_out.as_fd()],
+            );
+        } else {
+            let (from_in, from_out) = (commands_in.as_raw_fd(), answers_out.as_raw_fd());
+            let mut command = Command::new(&argv[0]);
+            command.args(&argv[1..]);
+            unsafe {
+                command.pre_exec(move || {
+                    for (from, to) in [(from_in, 3), (from_out, 4)] {
+                        let mut target = std::os::fd::OwnedFd::from_raw_fd(to);
+                        let result = rustix::io::dup2(std::os::fd::BorrowedFd::borrow_raw(from), &mut target);
+                        std::mem::forget(target);
+                        result.map_err(std::io::Error::from)?;
+                    }
+                    Ok(())
+                });
+            }
+            let child = command.spawn().map_err(|e| format!("cannot start {}: {e}", argv[0]))?;
+            self.running.lock().unwrap().insert(id.to_string(), Some(child));
         }
-        let child = Command::new(&argv[0]).args(&argv[1..]).spawn().map_err(|e| format!("cannot start {}: {e}", argv[0]))?;
-        self.running.lock().unwrap().insert(id.to_string(), Some(child));
+        drop(commands_in);
+        drop(answers_out);
+        let native = self.clone();
+        let cdp = Cdp::new(
+            std::fs::File::from(commands_out),
+            std::fs::File::from(answers_in),
+            self.agent_script.clone(),
+            move || *native.cdp.lock().unwrap() = None,
+        );
+        *self.cdp.lock().unwrap() = Some(cdp);
         Ok(())
     }
 
