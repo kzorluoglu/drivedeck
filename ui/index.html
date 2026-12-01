@@ -84,7 +84,7 @@
   </section>
 
   <footer id="dock">
-    <button class="dock-btn" data-sheet="car" title="Fahrzeug">
+    <button class="dock-btn" data-sheet="car" aria-label="Fahrzeug">
       <svg viewBox="0 0 24 24"><path d="M3 15l2-5a3 3 0 0 1 3-2h8a3 3 0 0 1 3 2l2 5v3H3z"/><circle cx="7" cy="16" r="1.5"/><circle cx="17" cy="16" r="1.5"/></svg>
       <span class="dock-label">Fahrzeug</span>
     </button>
@@ -97,14 +97,18 @@
       <span class="obd-extra" hidden><small>Kühlmittel</small><b id="obd-coolant">--</b></span>
     </div>
 
-    <div id="dock-apps" class="dock-apps"></div>
+    <!-- App tray like the dock of a phone: shortcuts (hold to edit, drag to sort or remove) and the
+         apps button, which always stays -->
+    <div id="dock-tray" class="dock-tray">
+      <div id="dock-apps" class="dock-apps"></div>
 
-    <button id="media-btn" class="dock-btn" hidden></button>
+      <button id="media-btn" class="dock-btn" hidden></button>
 
-    <button class="dock-btn" data-sheet="apps" title="Apps">
-      <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="1.6"/><circle cx="12" cy="6" r="1.6"/><circle cx="18" cy="6" r="1.6"/><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/><circle cx="6" cy="18" r="1.6"/><circle cx="12" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/></svg>
-      <span class="dock-label">Apps</span>
-    </button>
+      <button class="dock-btn" data-sheet="apps" aria-label="Apps">
+        <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="1.6"/><circle cx="12" cy="6" r="1.6"/><circle cx="18" cy="6" r="1.6"/><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/><circle cx="6" cy="18" r="1.6"/><circle cx="12" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/></svg>
+        <span class="dock-label">Apps</span>
+      </button>
+    </div>
 
     <div class="volume">
       <button class="arrow-btn" data-vol="-1">&#8249;</button>

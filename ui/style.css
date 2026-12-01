@@ -1691,12 +1691,8 @@ svg {
   justify-content: flex-start;
 }
 
-.dock-apps {
+.dock-tray {
   margin-left: auto;
-}
-
-#media-btn, .dock-btn[data-sheet="apps"] {
-  margin-left: 1.6vw;
 }
 
 .volume {
@@ -2149,4 +2145,147 @@ svg {
   text-align: center;
   color: var(--muted);
   font-size: 2.6vh;
+}
+
+/* App tray: the shortcuts and the apps button in one rounded tray, like the dock of a phone */
+
+.dock-tray {
+  display: flex;
+  align-items: center;
+  gap: 1vw;
+  height: 12vh;
+  padding: 0 1vw;
+  border-radius: 2.8vh;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  transition: background 0.2s, box-shadow 0.2s;
+}
+
+.dock-tray .dock-apps {
+  gap: 1vw;
+}
+
+/* thin line between the shortcuts and the apps button */
+.dock-tray .dock-btn[data-sheet="apps"] {
+  position: relative;
+  margin-left: 0.6vw;
+}
+
+.dock-tray .dock-apps:not(:empty) ~ .dock-btn[data-sheet="apps"]::before {
+  content: '';
+  position: absolute;
+  left: -1.1vw;
+  top: 2.5vh;
+  bottom: 2.5vh;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.dock-tray.drop-target {
+  background: rgba(62, 106, 225, 0.16);
+  box-shadow: inset 0 0 0 2px rgba(62, 106, 225, 0.7);
+}
+
+.dock-app {
+  position: relative;
+  touch-action: none;
+}
+
+/* Edit mode: wiggle and remove badges, the apps button does not take part */
+
+.dock-remove {
+  display: none;
+  position: absolute;
+  top: 0.4vh;
+  left: 0.6vh;
+  width: 3.2vh;
+  height: 3.2vh;
+  border-radius: 50%;
+  background: #4a4c54;
+  color: #fff;
+  font-size: 3vh;
+  line-height: 3vh;
+  text-align: center;
+  box-shadow: 0 0.3vh 0.8vh rgba(0, 0, 0, 0.6);
+}
+
+#dock.dock-editing .dock-remove {
+  display: block;
+}
+
+#dock.dock-editing .dock-app .dock-app-icon {
+  animation: dock-wiggle 0.28s ease-in-out infinite alternate;
+}
+
+#dock.dock-editing .dock-app:nth-child(even) .dock-app-icon {
+  animation-delay: -0.14s;
+}
+
+@keyframes dock-wiggle {
+  from {
+    transform: rotate(-2.5deg);
+  }
+  to {
+    transform: rotate(2.5deg);
+  }
+}
+
+/* Drag and drop */
+
+.dock-gap {
+  width: 10vh;
+  height: 11vh;
+  flex: none;
+  border-radius: 2vh;
+  background: rgba(255, 255, 255, 0.06);
+  animation: dock-gap-in 0.15s ease-out;
+}
+
+@keyframes dock-gap-in {
+  from {
+    width: 0;
+  }
+}
+
+.drag-source {
+  opacity: 0.25;
+}
+
+.dock-apps .dock-app.drag-source {
+  display: none;
+}
+
+.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 3000;
+  margin: 0;
+  pointer-events: none;
+  transform-origin: center;
+  box-shadow: 0 1.5vh 4vh rgba(0, 0, 0, 0.6);
+  opacity: 0.95;
+}
+
+.app-tile.lifted .app-icon {
+  transform: scale(1.12);
+  box-shadow: 0 1vh 3vh rgba(0, 0, 0, 0.6);
+  transition: transform 0.15s;
+}
+
+.app-tile {
+  touch-action: none;
+}
+
+/* while an app is dragged, the sheet fades so the dock is in view */
+body.dragging-app .sheet {
+  opacity: 0.35;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+body.dragging-app * {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
 }

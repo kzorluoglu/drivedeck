@@ -98,27 +98,59 @@
   }, 1000);
 
   /**
-   * Calls onLongPress after a long touch and suppresses the click that follows it.
+   * Tap, long press and drag on one element, with mouse, touch or the knob (Enter is a tap).
+   * A drag starts when the pointer moves after the long press, or right away when canDrag() says so
+   * (the dock while it is in edit mode). Moving before the long press cancels it, that is scrolling.
    */
-  function onPress(el, onClick, onLongPress) {
-    let timer = null;
-    let fired = false;
-    el.addEventListener('pointerdown', () => {
-      fired = false;
-      timer = setTimeout(() => {
-        fired = true;
-        onLongPress();
-      }, LONG_PRESS_MS);
-    });
-    const cancel = () => clearTimeout(timer);
-    el.addEventListener('pointerup', cancel);
-    el.addEventListener('pointerleave', cancel);
-    el.addEventListener('pointercancel', cancel);
+  const DRAG_THRESHOLD = 10;
+
+  function gesture(el, { onTap, onLongPress, onDrag, canDrag }) {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-    el.addEventListener('click', () => {
-      if (!fired) {
-        onClick();
+    // keyboard and knob: click without pointer (detail 0)
+    el.addEventListener('click', (e) => {
+      if (e.detail === 0 && onTap) {
+        onTap(e);
       }
+    });
+    el.addEventListener('pointerdown', (down) => {
+      if (down.button > 0) {
+        return;
+      }
+      let held = false;
+      let done = false;
+      const timer = setTimeout(() => {
+        held = true;
+        if (onLongPress) {
+          onLongPress();
+        }
+      }, LONG_PRESS_MS);
+      const finish = () => {
+        done = true;
+        clearTimeout(timer);
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', up);
+        document.removeEventListener('pointercancel', cancel);
+      };
+      const move = (e) => {
+        if (done || Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < DRAG_THRESHOLD) {
+          return;
+        }
+        const drag = onDrag && (held || (canDrag && canDrag()));
+        finish();
+        if (drag) {
+          onDrag(e);
+        }
+      };
+      const up = (e) => {
+        finish();
+        if (!held && onTap) {
+          onTap(e);
+        }
+      };
+      const cancel = () => finish();
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', up);
+      document.addEventListener('pointercancel', cancel);
     });
   }
 
@@ -131,7 +163,16 @@
     const name = document.createElement('span');
     name.textContent = label;
     tile.appendChild(name);
-    onPress(tile, onClick, () => togglePin(id));
+    // Hold, then drag it down into the dock (like the home screen of a phone).
+    gesture(tile, {
+      onTap: onClick,
+      onLongPress: () => tile.classList.add('lifted'),
+      onDrag: (e) => {
+        tile.classList.remove('lifted');
+        startDrag(id, tile, e, false);
+      },
+    });
+    tile.addEventListener('pointerup', () => tile.classList.remove('lifted'));
     return tile;
   }
 
@@ -162,23 +203,133 @@
     return app && { label: app.label, locked: Boolean(app.parkedOnly), web: app, launch: () => openWebApp(app) };
   }
 
-  function togglePin(id) {
-    const entry = resolve(id);
-    if (dockIds.includes(id)) {
-      dockIds = dockIds.filter((d) => d !== id);
-      toast(t('{0} aus dem Dock entfernt', t(entry ? entry.label : 'App')));
-    } else if (dockIds.length >= DOCK_MAX) {
-      toast(t('Dock ist voll, höchstens {0} Apps', DOCK_MAX));
-      return;
-    } else {
-      dockIds.push(id);
-      toast(t('{0} zum Dock hinzugefügt', t(entry.label)));
-    }
-    saveDock();
-    renderDock();
+  function refreshLauncher() {
     const launcher = document.getElementById('launcher');
     if (launcher) {
       window.core.renderLauncher(launcher);
+    }
+  }
+
+  function removeFromDock(id) {
+    const entry = resolve(id);
+    dockIds = dockIds.filter((d) => d !== id);
+    saveDock();
+    renderDock();
+    refreshLauncher();
+    toast(t('{0} aus dem Dock entfernt', t(entry ? entry.label : 'App')));
+  }
+
+  // Edit mode: icons wiggle, each has a remove badge, they can be dragged. The apps button stays.
+
+  let editMode = false;
+
+  function setEditMode(on) {
+    editMode = on;
+    $('dock').classList.toggle('dock-editing', on);
+  }
+
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (editMode && !dragging && !e.target.closest('.dock-app')) {
+        setEditMode(false);
+      }
+    },
+    true,
+  );
+
+  // Drag and drop into, inside and out of the dock
+
+  let dragging = null;
+
+  function startDrag(id, source, e, fromDock) {
+    const icon = source.querySelector('.dock-app-icon, .app-icon');
+    const rect = icon.getBoundingClientRect();
+    const ghost = icon.cloneNode(true);
+    ghost.classList.add('drag-ghost');
+    Object.assign(ghost.style, { width: `${rect.width}px`, height: `${rect.height}px` });
+    document.body.appendChild(ghost);
+    source.classList.add('drag-source');
+    document.body.classList.add('dragging-app');
+    dragging = { id, ghost, source, fromDock, dx: e.clientX - rect.left, dy: e.clientY - rect.top, index: null };
+    document.addEventListener('pointermove', dragMove);
+    document.addEventListener('pointerup', dragEnd);
+    document.addEventListener('pointercancel', dragEnd);
+    dragMove(e);
+  }
+
+  function dockItems() {
+    return [...$('dock-apps').querySelectorAll('.dock-app:not(.drag-source)')];
+  }
+
+  /** Where the icon would land in the dock, null when the pointer is not over the dock. */
+  function dropIndex(x, y) {
+    const dock = $('dock').getBoundingClientRect();
+    if (y < dock.top - dock.height * 0.3) {
+      return null;
+    }
+    const items = dockItems();
+    const index = items.findIndex((el) => {
+      const r = el.getBoundingClientRect();
+      return x < r.left + r.width / 2;
+    });
+    return index < 0 ? items.length : index;
+  }
+
+  function dragMove(e) {
+    const d = dragging;
+    d.ghost.style.transform = `translate(${e.clientX - d.dx}px, ${e.clientY - d.dy}px) scale(1.15)`;
+    const index = dropIndex(e.clientX, e.clientY);
+    if (index === d.index) {
+      return;
+    }
+    d.index = index;
+    $('dock-apps').querySelectorAll('.dock-gap').forEach((g) => g.remove());
+    $('dock-tray').classList.toggle('drop-target', index !== null);
+    if (index !== null) {
+      const gap = document.createElement('div');
+      gap.className = 'dock-gap';
+      const items = dockItems();
+      $('dock-apps').insertBefore(gap, items[index] || null);
+    }
+  }
+
+  function dragEnd() {
+    const d = dragging;
+    dragging = null;
+    document.removeEventListener('pointermove', dragMove);
+    document.removeEventListener('pointerup', dragEnd);
+    document.removeEventListener('pointercancel', dragEnd);
+    d.ghost.remove();
+    d.source.classList.remove('drag-source');
+    document.body.classList.remove('dragging-app');
+    $('dock-tray').classList.remove('drop-target');
+
+    if (d.index === null) {
+      // dragged out of the dock: gone, like on a Mac
+      if (d.fromDock) {
+        removeFromDock(d.id);
+      } else {
+        renderDock();
+      }
+      return;
+    }
+    const shown = dockItems().map((el) => el.dataset.id);
+    const isNew = !dockIds.includes(d.id);
+    if (isNew && shown.length >= DOCK_MAX) {
+      toast(t('Dock ist voll, höchstens {0} Apps', DOCK_MAX));
+      renderDock();
+      return;
+    }
+    shown.splice(d.index, 0, d.id);
+    // shortcuts to apps that are not installed right now keep their place at the end
+    dockIds = shown.concat(dockIds.filter((id) => !shown.includes(id)));
+    saveDock();
+    renderDock();
+    refreshLauncher();
+    if (isNew) {
+      const entry = resolve(d.id);
+      toast(t('{0} zum Dock hinzugefügt', t(entry ? entry.label : 'App')));
     }
   }
 
@@ -199,14 +350,32 @@
       icon.className = 'dock-app-icon';
       const btn = document.createElement('button');
       btn.className = 'dock-app';
-      btn.title = t(entry.label);
+      btn.dataset.id = id;
+      btn.setAttribute('aria-label', t(entry.label));
       btn.classList.toggle('locked', entry.locked && dockMoving);
       const caption = document.createElement('span');
       caption.className = 'dock-label';
       caption.textContent = t(entry.label);
-      btn.appendChild(icon);
-      btn.appendChild(caption);
-      onPress(btn, entry.launch, () => togglePin(id));
+      const remove = document.createElement('span');
+      remove.className = 'dock-remove';
+      remove.textContent = '−';
+      remove.setAttribute('aria-label', t('Entfernen'));
+      remove.addEventListener('pointerdown', (e) => e.stopPropagation());
+      remove.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeFromDock(id);
+      });
+      btn.append(icon, caption, remove);
+      gesture(btn, {
+        onTap: () => {
+          if (!editMode) {
+            entry.launch();
+          }
+        },
+        onLongPress: () => setEditMode(true),
+        onDrag: (e) => startDrag(id, btn, e, true),
+        canDrag: () => editMode,
+      });
       dock.appendChild(btn);
     });
   }
@@ -237,7 +406,7 @@
 
     const hint = document.createElement('p');
     hint.className = 'credits';
-    hint.textContent = t('Lange drücken, um eine App ins Dock zu legen oder daraus zu entfernen.');
+    hint.textContent = t('Halte eine App gedrückt und zieh sie nach unten ins Dock.');
     container.append(hint, ownTitle, ownGrid);
   };
 })();

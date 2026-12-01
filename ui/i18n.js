@@ -59,7 +59,7 @@
     ['Volle Qualität', 'Tam kalite', 'Full quality'],
     ['Offen', 'Açık', 'Open'],
     ['Zu', 'Kapalı', 'Closed'],
-    ['Lange drücken, um eine App ins Dock zu legen oder daraus zu entfernen.', 'Bir uygulamayı dock\'a eklemek veya kaldırmak için uzun bas.', 'Long press an app to add it to the dock or remove it.'],
+    ['Halte eine App gedrückt und zieh sie nach unten ins Dock.', 'Bir uygulamayı basılı tut ve aşağı, dock\'a sürükle.', 'Hold an app and drag it down into the dock.'],
     // car types and paint
     ['Kleinwagen', 'Küçük araç', 'Hatchback'],
     ['Limousine', 'Sedan', 'Sedan'],
