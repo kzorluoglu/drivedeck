@@ -95,4 +95,4 @@ Details: [docs/apps.md](docs/apps.md) and [docs/kit.md](docs/kit.md).
 
 ## License
 
-MIT. The 3D car is "Free Concept Car 011" from Sketchfab (CC0).
+MIT. The car on the screen is drawn in code (`ui/holocar.js`), no model file.

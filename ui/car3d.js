@@ -12,20 +12,19 @@
   const DOOR_OPEN_RAD = 1.22;
   const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
-  // One car, like in a Tesla the screen shows the car you drive.
+  // One car, and on purpose no real one: a hologram of points and lines (holocar.js).
   const CAR_TYPES = {
-    // "Free Concept Car 011" from Sketchfab (CC0), doors repaired and given scissor hinges in Blender
-    concept011: { label: 'Concept 011', file: 'concept-011.glb', length: 4.9, yaw: Math.PI / 2, spinAxis: 'x', spinSign: 1, paint: true, paintMaterial: 'body' },
+    holo: { label: 'DriveDeck', build: () => window.buildHoloCar(), length: 4.8, yaw: 0, spinAxis: 'z', spinSign: -1, paint: true, paintMaterial: 'holo' },
   };
   window.CAR_TYPES = CAR_TYPES;
 
-  // linear colours, matching the Blender material values
+  // colours of the hologram
   const PAINT_COLORS = {
-    silver: { label: 'Silber', color: 0xc7ccd6 },
-    white: { label: 'Perlweiß', color: 0xf0f0ee },
-    black: { label: 'Schwarz', color: 0x0e0f11 },
-    blue: { label: 'Tiefblau', color: 0x0d2a7a },
-    red: { label: 'Rot', color: 0x8c0a12 },
+    ice: { label: 'Eisblau', color: 0x3aa8ff },
+    white: { label: 'Weiß', color: 0xe8eef8 },
+    green: { label: 'Grün', color: 0x2ee69a },
+    violet: { label: 'Violett', color: 0x9a7bff },
+    amber: { label: 'Bernstein', color: 0xffa63d },
   };
   window.PAINT_COLORS = PAINT_COLORS;
 
@@ -46,14 +45,15 @@
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');
     const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    gradient.addColorStop(0, 'rgba(0,0,0,0.75)');
-    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+    // a soft glow under the hologram, tinted with its colour in setPaint
+    gradient.addColorStop(0, 'rgba(255,255,255,0.34)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, size, size);
 
     const mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
     );
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = 0.02;
@@ -71,7 +71,8 @@
     renderer.toneMappingExposure = 1.0;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x1d1e23, 20, 60);
+    // dark scene, the hologram car is the light in it
+    scene.fog = new THREE.Fog(0x0b0c0f, 20, 60);
 
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
 
@@ -82,12 +83,12 @@
 
     const road = new THREE.Mesh(
       new THREE.PlaneGeometry(400, 400),
-      new THREE.MeshStandardMaterial({ color: 0x1d1e23, roughness: 1 }),
+      new THREE.MeshBasicMaterial({ color: 0x0b0c0f }),
     );
     road.rotation.x = -Math.PI / 2;
     scene.add(road);
 
-    const lineMat = new THREE.MeshBasicMaterial({ color: 0x8e8f97 });
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0x33363f });
     const dashGeo = new THREE.BoxGeometry(2, 0.01, 0.1);
     const edgeGeo = new THREE.BoxGeometry(400, 0.01, 0.1);
     const roadGroup = new THREE.Group();
@@ -227,6 +228,12 @@
     let loadToken = 0;
 
     function loadSource(file) {
+      if (typeof file === 'function') {
+        if (!sources.built) {
+          sources.built = Promise.resolve(file());
+        }
+        return sources.built;
+      }
       if (!sources[file]) {
         sources[file] = new Promise((resolve, reject) => {
           loader.load(`models/${file}`, (gltf) => resolve(gltf.scene), undefined, reject);
@@ -239,9 +246,9 @@
      * Loads the displayed car, the scene drives along +x.
      */
     function setType(key) {
-      const type = CAR_TYPES[key] || CAR_TYPES.sedan;
+      const type = CAR_TYPES[key] || CAR_TYPES.holo;
       const token = ++loadToken;
-      return loadSource(type.file).then((source) => {
+      return loadSource(type.build || type.file).then((source) => {
         if (token !== loadToken) {
           return;
         }
@@ -255,7 +262,7 @@
         // The paint gets its own material so recolouring never touches the cached model.
         const paint = [];
         model.traverse((node) => {
-          if (!node.isMesh) {
+          if (!node.isMesh && !node.isPoints && !node.isLine) {
             return;
           }
           if (node.material.isMeshPhysicalMaterial) {
@@ -308,13 +315,14 @@
       });
     }
 
-    let paintKey = 'silver';
+    let paintKey = 'ice';
 
     function setPaint(key) {
-      paintKey = PAINT_COLORS[key] ? key : 'silver';
+      paintKey = PAINT_COLORS[key] ? key : 'ice';
       if (car) {
         car.paint.forEach((material) => material.color.setHex(PAINT_COLORS[paintKey].color));
       }
+      shadow.material.color.setHex(PAINT_COLORS[paintKey].color);
       dirty = true;
     }
 

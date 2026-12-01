@@ -14,9 +14,9 @@
   const state = {
     speed: 0,
     gpsSpeed: 0,
-    carType: 'concept011',
+    carType: 'holo',
     doorsOpen: false,
-    paint: readStored(PAINT_STORAGE_KEY, 'silver'),
+    paint: window.PAINT_COLORS[readStored(PAINT_STORAGE_KEY, 'ice')] ? readStored(PAINT_STORAGE_KEY, 'ice') : 'ice',
     orbit: false,
     // the frame counter is for debugging, hidden unless switched on in the settings
     fpsVisible: readStored('fpsVisible', '0') === '1',
@@ -202,7 +202,7 @@
 
   function selectType(key) {
     if (!window.CAR_TYPES[key]) {
-      key = 'concept011';
+      key = 'holo';
     }
     state.carType = key;
     $('car-type').textContent = window.CAR_TYPES[key].label;
