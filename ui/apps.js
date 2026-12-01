@@ -22,7 +22,29 @@
    */
   window.WebApps = {
     register(app) {
-      webApps.push(app);
+      const existing = webApps.findIndex((a) => a.id === app.id);
+      if (existing >= 0) {
+        webApps.splice(existing, 1, app);
+      } else {
+        webApps.push(app);
+      }
+      renderDock();
+    },
+    unregister(id) {
+      const index = webApps.findIndex((a) => a.id === id);
+      if (index >= 0) {
+        webApps.splice(index, 1);
+      }
+      if (current && current.app.id === id) {
+        closeWindow();
+      }
+      renderDock();
+    },
+    close() {
+      closeWindow();
+    },
+    current() {
+      return current ? current.app : null;
     },
     has(id) {
       return webApps.some((a) => a.id === id && !a.hidden);

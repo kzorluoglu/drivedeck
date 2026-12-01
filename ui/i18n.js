@@ -206,6 +206,33 @@
     ['Die App ist aktuell ({0})', 'Uygulama güncel ({0})', 'The app is up to date ({0})'],
     // lane bar, intro, language picker
     ['Überspringen', 'Atla', 'Skip'],
+    // app store
+    ['Entdecken', 'Keşfet', 'Discover'],
+    ['Installiert', 'Yüklü', 'Installed'],
+    ['Der App Store braucht den DriveDeck-Host.', 'App Store için DriveDeck host gerekli.', 'The App Store needs the DriveDeck host.'],
+    ['Katalog wird geladen ...', 'Katalog yükleniyor ...', 'Loading catalog ...'],
+    ['Katalog nicht erreichbar: {0}', 'Katalog açılamadı: {0}', 'Catalog not reachable: {0}'],
+    ['Noch keine Apps installiert.', 'Henüz yüklü uygulama yok.', 'No apps installed yet.'],
+    ['Noch keine Apps im Katalog.', 'Katalogda henüz uygulama yok.', 'No apps in the catalog yet.'],
+    ['Zurück', 'Geri', 'Back'],
+    ['Berechtigungen', 'İzinler', 'Permissions'],
+    ['Keine', 'Yok', 'None'],
+    ['Fahrzeugdaten (Tempo)', 'Araç verileri (hız)', 'Vehicle data (speed)'],
+    ['Standort', 'Konum', 'Location'],
+    ['Sprachausgabe', 'Sesli okuma', 'Speech output'],
+    ['Bewertungen', 'Yorumlar', 'Reviews'],
+    ['Wird geladen ...', 'Yükleniyor ...', 'Loading ...'],
+    ['Noch keine Bewertungen.', 'Henüz yorum yok.', 'No reviews yet.'],
+    ['Bewertungen nicht erreichbar: {0}', 'Yorumlar açılamadı: {0}', 'Reviews not reachable: {0}'],
+    ['Mit dem Handy scannen: Stern vergeben', 'Telefonla tara: yıldız ver', 'Scan with your phone: give a star'],
+    ['Mit dem Handy scannen: Bewertung schreiben', 'Telefonla tara: yorum yaz', 'Scan with your phone: write a review'],
+    ['Aktualisieren', 'Güncelle', 'Update'],
+    ['Wird installiert ...', 'Yükleniyor ...', 'Installing ...'],
+    ['{0} installiert', '{0} yüklendi', '{0} installed'],
+    ['Installation fehlgeschlagen: {0}', 'Yükleme başarısız: {0}', 'Installation failed: {0}'],
+    ['Öffnen', 'Aç', 'Open'],
+    ['Entfernen', 'Kaldır', 'Remove'],
+    ['{0} entfernt', '{0} kaldırıldı', '{0} removed'],
   ];
 
   let lang = null;

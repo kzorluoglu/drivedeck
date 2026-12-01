@@ -6,10 +6,40 @@
   const state = { version: '__VERSION__', volume: 0, maxVolume: 100 };
   const send = (cmd, args = {}) => window.ipc.postMessage(JSON.stringify({ cmd, ...args }));
 
+  // Calls that answer later: the host calls window.__drivedeck.resolve(id, ok, value).
+  const pending = new Map();
+  let nextId = 1;
+  const request = (cmd, args = {}) =>
+    new Promise((resolve, reject) => {
+      const callId = nextId++;
+      pending.set(callId, { resolve, reject });
+      send(cmd, { ...args, callId });
+    });
+
   window.__drivedeck = {
     setState(patch) {
       Object.assign(state, patch);
     },
+    resolve(callId, ok, value) {
+      const call = pending.get(callId);
+      if (!call) {
+        return;
+      }
+      pending.delete(callId);
+      if (ok) {
+        call.resolve(value);
+      } else {
+        call.reject(new Error(value));
+      }
+    },
+  };
+
+  // System services of the new Linux host, used by the store and the app runtime.
+  window.DriveDeck = {
+    catalog: () => request('catalog'),
+    installedApps: () => request('installedApps'),
+    installApp: (entry) => request('installApp', { id: entry.id, url: entry.download, sha256: entry.sha256 || null }),
+    removeApp: (id) => request('removeApp', { id }),
   };
 
   // Page errors end up in the terminal of the host, there is no other console on the car.
